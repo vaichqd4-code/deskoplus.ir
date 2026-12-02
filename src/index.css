@@ -1,0 +1,221 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    font-family: 'Vazirmatn', 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  html[lang='en'] {
+    font-family: 'Plus Jakarta Sans', 'Vazirmatn', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  body {
+    font-family: inherit;
+    overflow-x: hidden;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Airy Liquid Glass Surfaces (60fps mobile-safe) */
+.liquid-glass {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.dark .liquid-glass {
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.liquid-glass-card {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 8px 30px -12px rgba(15, 30, 61, 0.08);
+}
+
+.dark .liquid-glass-card {
+  background: rgba(19, 26, 41, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.45);
+}
+
+/* Cursor-following sheen on desktop hover only */
+.sheen-card {
+  position: relative;
+  overflow: hidden;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sheen-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    background: radial-gradient(
+      420px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+      rgba(39, 70, 133, 0.08),
+      transparent 60%
+    );
+  }
+  .dark .sheen-card::after {
+    background: radial-gradient(
+      420px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+      rgba(96, 165, 250, 0.1),
+      transparent 60%
+    );
+  }
+  .sheen-card:hover::after {
+    opacity: 1;
+  }
+}
+
+/* Tactile micro-3D primary button depth */
+.btn-navy-tactile {
+  background: linear-gradient(180deg, #162B56 0%, #0F1E3D 100%);
+  box-shadow:
+    0 2px 8px rgba(15, 30, 61, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.btn-navy-tactile:hover {
+  background: linear-gradient(180deg, #1D376B 0%, #14274E 100%);
+  box-shadow:
+    0 6px 16px rgba(15, 30, 61, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.btn-navy-tactile:active {
+  transform: translateY(1px);
+}
+
+/* Realistic Executive Wooden Desk Surface (Day & Night) */
+.wooden-desk-surface {
+  background-color: #C79F74;
+  background-image:
+    radial-gradient(ellipse at 50% 35%, rgba(255, 248, 235, 0.25) 0%, rgba(78, 49, 24, 0.22) 100%),
+    repeating-linear-gradient(
+      92deg,
+      rgba(116, 76, 40, 0.07) 0px,
+      rgba(116, 76, 40, 0.07) 2px,
+      transparent 2px,
+      transparent 11px,
+      rgba(165, 118, 72, 0.06) 11px,
+      rgba(165, 118, 72, 0.06) 14px,
+      transparent 14px,
+      transparent 29px
+    ),
+    linear-gradient(180deg, #D5B087 0%, #BD9264 50%, #AF8254 100%);
+}
+
+.dark .wooden-desk-surface {
+  background-color: #2B2018;
+  background-image:
+    radial-gradient(ellipse at 50% 35%, rgba(255, 232, 200, 0.05) 0%, rgba(9, 13, 22, 0.55) 100%),
+    repeating-linear-gradient(
+      92deg,
+      rgba(15, 10, 6, 0.18) 0px,
+      rgba(15, 10, 6, 0.18) 2px,
+      transparent 2px,
+      transparent 12px,
+      rgba(82, 57, 36, 0.12) 12px,
+      rgba(82, 57, 36, 0.12) 16px,
+      transparent 16px,
+      transparent 30px
+    ),
+    linear-gradient(180deg, #35271D 0%, #271C14 55%, #1E150F 100%);
+}
+
+/* Royal Navy, Sapphire & Violet GPU-Composited Animated Promotional Bar */
+.promo-bar-animated {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(100deg, #0F1E3D 0%, #1E3A8A 35%, #5B21B6 70%, #0F1E3D 100%);
+}
+
+@keyframes promo-shimmer-sweep {
+  0% {
+    transform: translateX(-60%);
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(60%);
+    opacity: 0.25;
+  }
+}
+
+.promo-bar-animated::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(96, 165, 250, 0.28) 35%,
+    rgba(167, 139, 250, 0.34) 50%,
+    rgba(96, 165, 250, 0.28) 65%,
+    transparent 100%
+  );
+  animation: promo-shimmer-sweep 5.5s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .promo-bar-animated::before {
+    animation: none;
+    opacity: 0.25;
+  }
+}
+
+/* Print Stylesheet: hides entire UI and prints ONLY #printable-document-sheet */
+@media print {
+  @page {
+    margin: 10mm;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #printable-document-sheet,
+  #printable-document-sheet * {
+    visibility: visible !important;
+  }
+
+  #printable-document-sheet {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 14mm !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  #printable-document-sheet.print-grayscale {
+    filter: grayscale(100%) contrast(105%) !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

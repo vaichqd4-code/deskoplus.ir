@@ -1,0 +1,6 @@
+{
+  "name": "دسکو پلاس | DeskoPlus",
+  "description": "سامانه هوشمند دسکو پلاس برای تنظیم فوری قراردادهای حقوقی، فاکتور، اسناد رسمی و ابزارک‌های کاربردی با خروجی واقعی Word، PDF، تصویر و چاپ مستقیم.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
