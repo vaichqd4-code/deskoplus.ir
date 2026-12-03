@@ -15,8 +15,8 @@ export function calculateRealEstateCommission(params: {
   salePriceToman?: number;
   depositToman?: number;
   monthlyRentToman?: number;
-  conversionRatePerMillion?: number; // default: 30,000,000 Toman deposit = 1,000,000 Toman rent -> ratio 30
-  vatRate?: number; // default 0.10 (10%)
+  conversionRatePerMillion?: number;
+  vatRate?: number;
 }): RealEstateCommissionResult {
   const vatRate = params.vatRate ?? 0.1;
 
@@ -54,7 +54,7 @@ export function convertDepositAndRent(params: {
   baseRentToman: number;
   targetDepositToman?: number;
   targetRentToman?: number;
-  ratio?: number; // 30 means 30M deposit = 1M monthly rent
+  ratio?: number;
 }): { depositToman: number; monthlyRentToman: number } {
   const ratio = Math.max(1, params.ratio ?? 30);
   const totalEquivalentDeposit =
@@ -97,7 +97,7 @@ export function calculateLoanAndPenalty(params: {
   annualInterestPercent: number;
   months: number;
   delayDays?: number;
-  dailyPenaltyRatePercent?: number; // e.g., 0.1% per day or legal delay index
+  dailyPenaltyRatePercent?: number;
 }): LoanCalculationResult {
   const principal = Math.max(0, params.principalToman);
   const months = Math.max(1, Math.round(params.months));
@@ -131,8 +131,8 @@ export interface SalaryBenefitsResult {
   grossMonthlySalary: number;
   estimatedInsuranceWorkerShare: number;
   netMonthlySalary: number;
-  annualEidBonus: number; // عیدی
-  annualSeverance: number; // سنوات
+  annualEidBonus: number;
+  annualSeverance: number;
   totalYearEndBenefit: number;
 }
 
@@ -149,7 +149,8 @@ export function calculateSalaryAndBenefits(params: {
   const base = Math.max(0, params.baseMonthlySalaryToman);
   const housing = Math.max(0, params.housingAllowanceToman);
   const grocery = Math.max(0, params.groceryAllowanceToman);
-  const childSupport = Math.max(0, params.childrenCount) * Math.max(0, params.childAllowancePerChildToman);
+  const childSupport =
+    Math.max(0, params.childrenCount) * Math.max(0, params.childAllowancePerChildToman);
 
   const grossMonthlySalary = Math.round(base + housing + grocery + childSupport);
   const estimatedInsuranceWorkerShare = params.includeInsuranceDeduction
@@ -158,9 +159,7 @@ export function calculateSalaryAndBenefits(params: {
   const netMonthlySalary = Math.max(0, grossMonthlySalary - estimatedInsuranceWorkerShare);
 
   const monthsWorked = Math.min(12, Math.max(0, params.monthsWorkedInYear));
-  // Standard labor law Eid bonus = 2 months of base salary (pro-rated for months worked), capped at 3x min base
   const annualEidBonus = Math.round((base * 2 * monthsWorked) / 12);
-  // Severance = 1 month base salary per year of service
   const years = Math.max(0, params.yearsOfService);
   const annualSeverance = Math.round(base * years);
 
@@ -171,6 +170,105 @@ export function calculateSalaryAndBenefits(params: {
     annualEidBonus,
     annualSeverance,
     totalYearEndBenefit: annualEidBonus + annualSeverance,
+  };
+}
+
+/**
+ * Central Bank of Iran Annual Consumer Price Index (CPI) normalized on base 1400 = 100
+ * covering Solar Hijri years 1360 through 1405 for official cash Mahriyeh indexation.
+ */
+export const CENTRAL_BANK_CPI_INDEX: Record<number, number> = {
+  1360: 0.056,
+  1361: 0.067,
+  1362: 0.078,
+  1363: 0.086,
+  1364: 0.092,
+  1365: 0.114,
+  1366: 0.146,
+  1367: 0.188,
+  1368: 0.221,
+  1369: 0.241,
+  1370: 0.291,
+  1371: 0.362,
+  1372: 0.445,
+  1373: 0.602,
+  1374: 0.899,
+  1375: 1.108,
+  1376: 1.300,
+  1377: 1.535,
+  1378: 1.844,
+  1379: 2.076,
+  1380: 2.313,
+  1381: 2.679,
+  1382: 3.097,
+  1383: 3.568,
+  1384: 3.939,
+  1385: 4.408,
+  1386: 5.219,
+  1387: 6.545,
+  1388: 7.252,
+  1389: 8.151,
+  1390: 9.904,
+  1391: 12.925,
+  1392: 17.410,
+  1393: 20.126,
+  1394: 22.521,
+  1395: 24.548,
+  1396: 26.904,
+  1397: 35.298,
+  1398: 49.841,
+  1399: 68.332,
+  1400: 100.000,
+  1401: 146.500,
+  1402: 205.100,
+  1403: 274.800,
+  1404: 365.500,
+  1405: 456.900,
+};
+
+export interface MahriyehCalculationResult {
+  marriageYearIndex: number;
+  targetYearIndex: number;
+  indexMultiplier: number;
+  indexedCashToman: number;
+  goldCoinsTotalToman: number;
+  combinedTotalToman: number;
+  combinedTotalRial: number;
+}
+
+export function calculateMahriyeh(params: {
+  marriageYear: number;
+  targetYear: number;
+  cashAmountToman: number;
+  coinCount: number;
+  coinUnitPriceToman: number;
+}): MahriyehCalculationResult {
+  const mYear = Math.min(1405, Math.max(1360, Math.round(params.marriageYear)));
+  const tYear = Math.min(1405, Math.max(1360, Math.round(params.targetYear)));
+
+  const marriageYearIndex = CENTRAL_BANK_CPI_INDEX[mYear] ?? 1;
+  const targetYearIndex = CENTRAL_BANK_CPI_INDEX[tYear] ?? 1;
+  const indexMultiplier =
+    marriageYearIndex > 0 ? targetYearIndex / marriageYearIndex : 1;
+
+  const cashBase = Math.max(0, params.cashAmountToman);
+  const indexedCashToman = Math.round(cashBase * indexMultiplier);
+
+  const coins = Math.max(0, params.coinCount);
+  const coinPrice = Math.max(0, params.coinUnitPriceToman);
+  const goldCoinsTotalToman = Math.round(coins * coinPrice);
+
+  const combinedTotalToman = indexedCashToman + goldCoinsTotalToman;
+  const combinedTotalRial = combinedTotalToman * 10;
+
+  return {
+    marriageYearIndex,
+    targetYearIndex,
+    indexMultiplier,
+    indexedCashToman,
+    goldCoinsTotalToman,
+    combinedTotalToman,
+    combinedTotalRial,
   };
 }
 
@@ -223,3 +321,161 @@ export function calculateInvoiceTotals(
     grandTotal,
   };
 }
+
+export interface RentalIncomeTaxResult {
+  annualGrossRentToman: number;
+  statutoryExempt25Percent: number;
+  annualTaxableIncomeToman: number;
+  estimatedAnnualTaxToman: number;
+  estimatedMonthlyTaxToman: number;
+}
+
+/**
+ * Estimates Iranian annual rental income tax (مالیات بر درآمد اجاره املاک):
+ * 25% of annual rent is statutorily exempt for maintenance; the remaining 75%
+ * is taxed progressively (15% / 20% / 25% brackets under Direct Taxation Act Art. 131).
+ */
+export function calculateRentalIncomeTax(params: {
+  monthlyRentToman: number;
+  monthsRented?: number;
+  isIndividualLandlord?: boolean;
+}): RentalIncomeTaxResult {
+  const monthly = Math.max(0, params.monthlyRentToman);
+  const months = Math.min(12, Math.max(1, Math.round(params.monthsRented ?? 12)));
+  const annualGrossRentToman = Math.round(monthly * months);
+  const statutoryExempt25Percent = Math.round(annualGrossRentToman * 0.25);
+  const annualTaxableIncomeToman = Math.max(0, annualGrossRentToman - statutoryExempt25Percent);
+
+  let tax = 0;
+  if (params.isIndividualLandlord === false) {
+    tax = Math.round(annualTaxableIncomeToman * 0.25);
+  } else {
+    // Direct Taxation Act Art. 131 brackets (normalized in Toman for 1405 estimates)
+    const bracket1Limit = 300_000_000;
+    const bracket2Limit = 400_000_000;
+    if (annualTaxableIncomeToman <= bracket1Limit) {
+      tax = annualTaxableIncomeToman * 0.15;
+    } else if (annualTaxableIncomeToman <= bracket2Limit) {
+      tax = bracket1Limit * 0.15 + (annualTaxableIncomeToman - bracket1Limit) * 0.2;
+    } else {
+      tax =
+        bracket1Limit * 0.15 +
+        (bracket2Limit - bracket1Limit) * 0.2 +
+        (annualTaxableIncomeToman - bracket2Limit) * 0.25;
+    }
+  }
+
+  const estimatedAnnualTaxToman = Math.round(tax);
+  const estimatedMonthlyTaxToman = Math.round(estimatedAnnualTaxToman / months);
+
+  return {
+    annualGrossRentToman,
+    statutoryExempt25Percent,
+    annualTaxableIncomeToman,
+    estimatedAnnualTaxToman,
+    estimatedMonthlyTaxToman,
+  };
+}
+
+export interface CarTransfer1405Result {
+  transferTaxToman: number;
+  plateAndGreenCardToman: number;
+  notaryPoaToman: number;
+  notaryDeedFeeToman: number;
+  finesAndTollsToman: number;
+  sellerShareToman: number;
+  buyerShareToman: number;
+  grandTotalToman: number;
+}
+
+export const CAR_TRANSFER_1405_DEFAULTS = {
+  plateReplacementAndGreenCardToman: 2_000_000,
+  notaryPoaToman: 825_000,
+  sakhahResidenceFeeToman: 120_000,
+};
+
+export function calculateCarTransfer1405(params: {
+  vehiclePriceToman: number;
+  taxRatePercent: number;
+  plateReplacementToman?: number;
+  includeNotaryPoa?: boolean;
+  notaryPoaToman?: number;
+  includeOptionalDeed?: boolean;
+  notaryDeedFeeToman?: number;
+  finesAndTollsToman?: number;
+  splitNotaryDeedHalf?: boolean;
+}): CarTransfer1405Result {
+  const price = Math.max(0, params.vehiclePriceToman);
+  const taxRate = Math.max(0, params.taxRatePercent);
+  const transferTaxToman = Math.round(price * (taxRate / 100));
+  const plateAndGreenCardToman = Math.max(
+    0,
+    params.plateReplacementToman ?? CAR_TRANSFER_1405_DEFAULTS.plateReplacementAndGreenCardToman
+  );
+  const notaryPoaToman = params.includeNotaryPoa
+    ? Math.max(0, params.notaryPoaToman ?? CAR_TRANSFER_1405_DEFAULTS.notaryPoaToman)
+    : 0;
+  const notaryDeedFeeToman = params.includeOptionalDeed
+    ? Math.max(0, params.notaryDeedFeeToman ?? 0)
+    : 0;
+  const finesAndTollsToman = Math.max(0, params.finesAndTollsToman ?? 0);
+
+  const deedHalfSeller = params.splitNotaryDeedHalf ? Math.round(notaryDeedFeeToman / 2) : 0;
+  const deedHalfBuyer = params.splitNotaryDeedHalf
+    ? notaryDeedFeeToman - deedHalfSeller
+    : notaryDeedFeeToman;
+
+  // Customary Iranian vehicle transfer allocation: Seller pays transfer tax + fines/tolls (+ POA if granted), Buyer pays plate replacement & green card (+ notary deed)
+  const sellerShareToman = transferTaxToman + finesAndTollsToman + notaryPoaToman + deedHalfSeller;
+  const buyerShareToman = plateAndGreenCardToman + deedHalfBuyer;
+  const grandTotalToman = sellerShareToman + buyerShareToman;
+
+  return {
+    transferTaxToman,
+    plateAndGreenCardToman,
+    notaryPoaToman,
+    notaryDeedFeeToman,
+    finesAndTollsToman,
+    sellerShareToman,
+    buyerShareToman,
+    grandTotalToman,
+  };
+}
+
+export const DIYEH_1405_OFFICIAL_RATES = {
+  regularToman: 2_100_000_000,
+  haramToman: 2_800_000_000,
+};
+
+export interface Diyeh1405Result {
+  baseFullDiyehToman: number;
+  appliedPercentage: number;
+  diyehAmountToman: number;
+  diyehAmountRial: number;
+  remainingFullBalanceToman: number;
+}
+
+export function calculateDiyeh1405(params: {
+  monthType: 'regular' | 'haram';
+  customBaseFullDiyehToman?: number;
+  percentage: number;
+}): Diyeh1405Result {
+  const defaultBase =
+    params.monthType === 'haram'
+      ? DIYEH_1405_OFFICIAL_RATES.haramToman
+      : DIYEH_1405_OFFICIAL_RATES.regularToman;
+  const baseFullDiyehToman = Math.max(0, params.customBaseFullDiyehToman ?? defaultBase);
+  const appliedPercentage = Math.min(200, Math.max(0, params.percentage));
+  const diyehAmountToman = Math.round(baseFullDiyehToman * (appliedPercentage / 100));
+  const diyehAmountRial = diyehAmountToman * 10;
+  const remainingFullBalanceToman = Math.max(0, baseFullDiyehToman - diyehAmountToman);
+
+  return {
+    baseFullDiyehToman,
+    appliedPercentage,
+    diyehAmountToman,
+    diyehAmountRial,
+    remainingFullBalanceToman,
+  };
+}
+

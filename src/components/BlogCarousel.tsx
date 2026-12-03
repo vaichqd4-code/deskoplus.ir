@@ -1,16 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  ChevronLeft,
-  ChevronRight,
-  Megaphone,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Megaphone, PenTool } from 'lucide-react';
 import { DESKOPLUS_LOGO_URL } from '../data/defaultData';
 import { localizeBlogPost } from '../data/translations';
 import { handleSheenMouseMove, useSanadino } from '../context/SanadinoContext';
 import { BlogPost } from '../types/sanadino';
+import { BlogTopicSvg } from './BlogTopicSvg';
 
 const ArticleCoverVisual: React.FC<{ post: BlogPost; logoSrc: string }> = ({
   post,
@@ -24,29 +18,14 @@ const ArticleCoverVisual: React.FC<{ post: BlogPost; logoSrc: string }> = ({
         <img
           src={post.coverImage}
           alt={post.title}
+          loading="lazy"
           referrerPolicy="no-referrer"
+          draggable={false}
           onError={() => setImgFailed(true)}
-          className="w-full h-44 object-cover"
+          className="w-full h-44 object-cover select-none"
         />
       ) : (
-        <div className="w-full h-44 bg-[#F8FAFC] dark:bg-[#0E1525] border-b border-slate-100 dark:border-slate-800 flex items-center justify-center p-6 text-[#0F1E3D] dark:text-blue-300">
-          <svg
-            width="76"
-            height="76"
-            viewBox="0 0 64 64"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            aria-hidden="true"
-            className="opacity-90"
-          >
-            <rect x="12" y="8" width="40" height="48" rx="6" />
-            <line x1="20" y1="20" x2="44" y2="20" />
-            <line x1="20" y1="28" x2="44" y2="28" />
-            <line x1="20" y1="36" x2="35" y2="36" />
-            <circle cx="40" cy="44" r="6" />
-          </svg>
-        </div>
+        <BlogTopicSvg topic={post.svgTopic} variant={post.svgVariant} size="card" />
       )}
 
       {/* Subtle DeskoPlus Brand Watermark Badge */}
@@ -54,6 +33,7 @@ const ArticleCoverVisual: React.FC<{ post: BlogPost; logoSrc: string }> = ({
         <img
           src={logoSrc || DESKOPLUS_LOGO_URL}
           alt="DeskoPlus"
+          draggable={false}
           className="w-full h-full object-contain rounded-md"
         />
       </div>
@@ -62,10 +42,19 @@ const ArticleCoverVisual: React.FC<{ post: BlogPost; logoSrc: string }> = ({
 };
 
 export const BlogCarousel: React.FC = () => {
-  const { lang, blogPosts, setActiveBlogPost, settings } = useSanadino();
+  const { lang, blogPosts, navigateTo, settings } = useSanadino();
   const isEn = lang === 'en';
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [isPaused, setIsPaused] = useState(false);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const offsetRef = useRef(0);
+  const halfWidthRef = useRef(0);
+  const isPausedRef = useRef(false);
+  const dragStateRef = useRef<{ active: boolean; startX: number; startOffset: number; moved: boolean }>({
+    active: false,
+    startX: 0,
+    startOffset: 0,
+    moved: false,
+  });
 
   const logoSrc = settings.logoDataUrl || DESKOPLUS_LOGO_URL;
   const localizedPosts = blogPosts.map((p) => localizeBlogPost(p, lang));
@@ -79,41 +68,90 @@ export const BlogCarousel: React.FC = () => {
       ? 'Use code DESKO20 at checkout for 20% off your 3-month pass and remove all preview watermarks.'
       : settings.blogAdText;
 
+  // Measure half-width of the duplicated infinite track
   useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
+    const measure = () => {
+      if (!trackRef.current) return;
+      halfWidthRef.current = trackRef.current.scrollWidth / 2;
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [blogPosts.length, lang]);
 
+  // Smooth continuous auto-glide loop (pauses on hover, touch, or drag)
+  useEffect(() => {
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) return;
+    if (prefersReduced || blogPosts.length === 0) return;
 
-    const timer = setInterval(() => {
-      if (isPaused || !scrollRef.current) return;
-      const container = scrollRef.current;
-      const step = 320;
-      const maxScroll = container.scrollWidth - container.clientWidth;
-      if (maxScroll <= 10) return;
+    let rafId = 0;
+    let lastTs = performance.now();
+    const speedPxPerSec = 28; // calm readable glide
 
-      const currentPos = Math.abs(container.scrollLeft);
-      if (currentPos + step >= maxScroll - 10) {
-        container.scrollTo({ left: 0, behavior: 'smooth' });
-      } else {
-        container.scrollBy({ left: isEn ? step : -step, behavior: 'smooth' });
+    const step = (ts: number) => {
+      const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
+      lastTs = ts;
+
+      const halfW = halfWidthRef.current;
+      if (!isPausedRef.current && !dragStateRef.current.active && halfW > 0 && trackRef.current) {
+        offsetRef.current += speedPxPerSec * dt;
+        if (offsetRef.current >= halfW) {
+          offsetRef.current -= halfW;
+        }
+        trackRef.current.style.transform = `translate3d(-${offsetRef.current.toFixed(2)}px, 0, 0)`;
       }
-    }, 3600);
+      rafId = requestAnimationFrame(step);
+    };
 
-    return () => clearInterval(timer);
-  }, [isPaused, blogPosts.length, isEn]);
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [blogPosts.length]);
 
-  const scrollByCard = (dir: 'prev' | 'next') => {
-    if (!scrollRef.current) return;
-    const step = 330;
-    const offset = isEn ? (dir === 'next' ? step : -step) : dir === 'next' ? -step : step;
-    scrollRef.current.scrollBy({ left: offset, behavior: 'smooth' });
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Allow button clicks without starting aggressive drag unless moved
+    dragStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startOffset: offsetRef.current,
+      moved: false,
+    };
+    isPausedRef.current = true;
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragStateRef.current.active || !trackRef.current) return;
+    const dx = e.clientX - dragStateRef.current.startX;
+    if (Math.abs(dx) > 6) {
+      dragStateRef.current.moved = true;
+    }
+    const halfW = halfWidthRef.current || 1;
+    let next = (dragStateRef.current.startOffset - dx) % halfW;
+    if (next < 0) next += halfW;
+    offsetRef.current = next;
+    trackRef.current.style.transform = `translate3d(-${next.toFixed(2)}px, 0, 0)`;
+  };
+
+  const handlePointerEnd = () => {
+    dragStateRef.current.active = false;
+    isPausedRef.current = false;
+  };
+
+  const handlePromoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    const link = (settings.blogAdLink || '#pricing').trim();
+    if (link.startsWith('#plan/')) {
+      e.preventDefault();
+      const id = link.slice(6);
+      if (id === 'pro' || id === 'ultra') navigateTo({ name: 'plan', planId: id });
+    } else if (link.startsWith('#')) {
+      e.preventDefault();
+      navigateTo({ name: 'home' }, link.slice(1));
+    }
   };
 
   const ViewOfferArrow = isEn ? ArrowRight : ArrowLeft;
+  const duplicatedPosts = [...localizedPosts, ...localizedPosts];
 
   return (
     <section
@@ -121,10 +159,12 @@ export const BlogCarousel: React.FC = () => {
       className="scroll-mt-24 py-12 sm:py-16 border-t border-slate-200/70 dark:border-slate-800/70"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
             <p className="text-xs font-semibold text-[#0F1E3D] dark:text-blue-300 mb-1">
-              {isEn ? 'DeskoPlus Legal & Business Knowledge Base' : 'وبلاگ آموزشی و راهنمای حقوقی دسکو پلاس'}
+              {isEn
+                ? 'DeskoPlus Legal & Business Knowledge Base'
+                : 'وبلاگ آموزشی و راهنمای حقوقی دسکو پلاس'}
             </p>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
               {isEn
@@ -133,31 +173,19 @@ export const BlogCarousel: React.FC = () => {
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => scrollByCard('prev')}
-              aria-label={isEn ? 'Previous articles' : 'اسلاید قبلی وبلاگ'}
-              className="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] flex items-center justify-center text-[#0F1E3D] dark:text-slate-100 hover:border-[#0F1E3D] cursor-pointer"
-            >
-              {isEn ? <ChevronLeft className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollByCard('next')}
-              aria-label={isEn ? 'Next articles' : 'اسلاید بعدی وبلاگ'}
-              className="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] flex items-center justify-center text-[#0F1E3D] dark:text-slate-100 hover:border-[#0F1E3D] cursor-pointer"
-            >
-              {isEn ? <ChevronRight className="w-5 h-5" /> : <ChevronLeft className="w-5 h-5" />}
-            </button>
-          </div>
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            {isEn
+              ? 'Hover or swipe to pause · Click any article to read'
+              : 'با اشاره ماوس یا لمس متوقف می‌شود · برای مطالعه کلیک کنید'}
+          </span>
         </div>
 
         {/* Admin-Editable In-Blog Promotional Banner Slot */}
         {settings.blogAdEnabled && (
           <a
             href={settings.blogAdLink || '#pricing'}
-            className="block rounded-2xl liquid-glass-card text-slate-900 dark:text-white p-4 sm:p-5 hover:border-[#0F1E3D]/50 transition-colors"
+            onClick={handlePromoClick}
+            className="block rounded-2xl liquid-glass-card text-slate-900 dark:text-white p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 hover:border-[#0F1E3D]/50 transition-colors"
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-start gap-3">
@@ -177,56 +205,80 @@ export const BlogCarousel: React.FC = () => {
           </a>
         )}
 
-        {/* Auto-Scrolling Boxed Blog Carousel */}
+        {/* Smooth Auto-Gliding Infinite Carousel (No buttons, No scrollbar) */}
         <div
-          ref={scrollRef}
-          onMouseEnter={() => setIsPaused(true)}
-          onMouseLeave={() => setIsPaused(false)}
-          onTouchStart={() => setIsPaused(true)}
-          onTouchEnd={() => setIsPaused(false)}
-          className="flex gap-4 overflow-x-auto pb-3 snap-x snap-mandatory scroll-smooth"
+          ref={viewportRef}
+          dir="ltr"
+          onMouseEnter={() => {
+            isPausedRef.current = true;
+          }}
+          onMouseLeave={() => {
+            isPausedRef.current = false;
+            dragStateRef.current.active = false;
+          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          className="overflow-hidden no-scrollbar cursor-grab active:cursor-grabbing py-1 select-none touch-pan-y"
         >
-          {localizedPosts.map((post, idx) => (
-            <article
-              key={post.id}
-              onMouseMove={handleSheenMouseMove}
-              className="sheen-card snap-start shrink-0 w-[290px] sm:w-[320px] rounded-3xl liquid-glass-card overflow-hidden flex flex-col justify-between"
-            >
-              <div>
-                <ArticleCoverVisual post={post} logoSrc={logoSrc} />
-                <div className="p-4 space-y-2">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    <span className="font-semibold text-[#0F1E3D] dark:text-blue-300">
-                      {post.category}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>{post.readTime}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{post.date}</span>
+          <div ref={trackRef} className="flex gap-4 w-max will-change-transform">
+            {duplicatedPosts.map((post, idx) => (
+              <article
+                key={`${post.id}-${idx}`}
+                dir={isEn ? 'ltr' : 'rtl'}
+                onMouseMove={handleSheenMouseMove}
+                className="sheen-card shrink-0 w-[285px] sm:w-[320px] rounded-3xl liquid-glass-card border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col justify-between"
+              >
+                <div>
+                  <ArticleCoverVisual post={post} logoSrc={logoSrc} />
+                  <div className="p-4 space-y-2">
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="font-semibold text-[#0F1E3D] dark:text-blue-300">
+                        {post.category}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{post.readTime}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{post.date}</span>
+                    </div>
+
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2">
+                      {post.title}
+                    </h3>
+
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-3">
+                      {post.excerpt}
+                    </p>
+
+                    <div className="pt-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      <PenTool className="w-3 h-3 text-[#0F1E3D] dark:text-blue-300 shrink-0" />
+                      <span>
+                        {isEn
+                          ? `By ${post.author || 'Younes Hayati'}`
+                          : `نویسنده: ${post.author || 'یونس حیاتی'}`}
+                      </span>
+                    </div>
                   </div>
-
-                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2">
-                    {post.title}
-                  </h3>
-
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-3">
-                    {post.excerpt}
-                  </p>
                 </div>
-              </div>
 
-              <div className="px-4 pb-4">
-                <button
-                  type="button"
-                  onClick={() => setActiveBlogPost(blogPosts[idx])}
-                  className="w-full py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-[#0F1E3D] dark:text-blue-200 hover:bg-[#0F1E3D] hover:text-white hover:border-[#0F1E3D] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Read Full Article' : 'مطالعه کامل مقاله'}</span>
-                </button>
-              </div>
-            </article>
-          ))}
+                <div className="px-4 pb-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!dragStateRef.current.moved) {
+                        navigateTo({ name: 'blog', slug: post.id });
+                      }
+                    }}
+                    className="w-full py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-[#0F1E3D] dark:text-blue-200 hover:bg-[#0F1E3D] hover:text-white hover:border-[#0F1E3D] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Read Full Article' : 'مطالعه کامل مقاله'}</span>
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
       </div>
     </section>

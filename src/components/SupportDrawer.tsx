@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
-import { HeadphonesIcon, MessageSquare, Search, Send, Sparkles, X } from 'lucide-react';
+import {
+  HeadphonesIcon,
+  MessageSquare,
+  PhoneCall,
+  Search,
+  Send,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { useSanadino } from '../context/SanadinoContext';
 
 const SUPPORT_FAQS_FA = [
@@ -9,15 +17,15 @@ const SUPPORT_FAQS_FA = [
   },
   {
     q: 'چگونه لوگوی کسب‌وکار خود را روی فاکتور و قرارداد قرار دهم؟',
-    a: 'در فرم تنظیم قرارداد بخش «لوگوی کسب‌وکار» تصویر خود را انتخاب کنید تا بلافاصله در سربرگ سند و فایل PDF/تصویر قرار گیرد.',
+    a: 'در مرحله اول قراردادساز (بخش «لوگوی کسب‌وکار») تصویر خود را انتخاب کنید تا بلافاصله در سربرگ سند و فایل PDF/Word قرار گیرد.',
+  },
+  {
+    q: 'امضای آنلاین طرف دوم چگونه کار می‌کند؟',
+    a: 'در مرحله دوم روی «ارسال لینک امضای آنلاین به طرف دوم» بزنید و لینک ساخته‌شده را برای طرف قرارداد بفرستید؛ امضای او پس از ثبت در سند شما همگام‌سازی می‌شود.',
   },
   {
     q: 'تفاوت خروجی گالری، PDF و Word چیست؟',
-    a: 'خروجی گالری برای ارسال سریع در پیام‌رسان‌ها، خروجی PDF برای چاپ استاندارد A4/A3 بدون به‌هم‌ریختگی، و خروجی Word (.docx) برای ویرایش تکمیلی در مایکروسافت ورد است.',
-  },
-  {
-    q: 'اگر بعد از خرید مشکلی در دانلود داشتم چه کنم؟',
-    a: 'از همین پنل پشتیبانی تیکت ارسال کنید یا از طریق حساب کاربری خود اسناد ذخیره‌شده را مجدداً دانلود نمایید.',
+    a: 'خروجی گالری برای ارسال سریع در پیام‌رسان‌ها، خروجی PDF برای چاپ استاندارد A4/A3، و خروجی Word (.docx) برای ویرایش تکمیلی در مایکروسافت ورد است.',
   },
 ];
 
@@ -31,17 +39,17 @@ const SUPPORT_FAQS_EN = [
     a: 'In Step 1 of the Contract Studio (or inside Receipt/Invoice utilities), upload your logo image and it renders immediately on letterheads and PDF/Word exports.',
   },
   {
-    q: 'What is the difference between PNG Gallery, PDF, and Word (.docx) exports?',
-    a: 'PNG Gallery is ideal for quick mobile sharing, PDF preserves exact A4/A3/A5/Letter print formatting, and Word (.docx) generates a valid editable OpenXML file.',
+    q: 'How does remote Party 2 online signing work?',
+    a: 'In Step 2, click "Send Remote Signing Link" and share the generated URL. When Party 2 signs and submits, their signature syncs back seamlessly.',
   },
   {
-    q: 'What if I experience an issue downloading after purchase?',
-    a: 'Submit a quick support ticket below or reopen your saved documents inside your DeskoPlus account archive anytime.',
+    q: 'What is the difference between PNG Gallery, PDF, and Word (.docx) exports?',
+    a: 'PNG Gallery is ideal for quick mobile sharing, PDF preserves exact A4/A3/A5/Letter print formatting, and Word (.docx) generates a valid editable OpenXML file.',
   },
 ];
 
 export const SupportDrawer: React.FC = () => {
-  const { lang, isSupportOpen, setSupportOpen, showToast } = useSanadino();
+  const { lang, settings, isSupportOpen, setSupportOpen, navigateTo, showToast } = useSanadino();
   const isEn = lang === 'en';
   const [searchQuery, setSearchQuery] = useState('');
   const [ticketTitle, setTicketTitle] = useState('');
@@ -96,7 +104,9 @@ export const SupportDrawer: React.FC = () => {
                 {isEn ? 'Help & Support Center' : 'مرکز پشتیبانی و راهنما'}
               </h3>
               <p className="text-[11px] text-blue-200">
-                {isEn ? 'Fast answers & ticket assistance' : 'پاسخگویی سریع به سوالات کاربران'}
+                {isEn
+                  ? 'Managed by Younes Hayati · Phone, Telegram & ticket desk'
+                  : 'مدیریت و پشتیبانی: یونس حیاتی · تماس، تلگرام و تیکت'}
               </p>
             </div>
           </div>
@@ -110,11 +120,60 @@ export const SupportDrawer: React.FC = () => {
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-6 flex-1">
+        <div className="p-5 overflow-y-auto space-y-5 flex-1">
+          {/* Direct Admin-Configurable Contact Channels */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <a
+              href={`tel:${(settings.supportPhone || '09193872172').replace(/[^\d+]/g, '')}`}
+              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] p-3 flex flex-col gap-1 hover:border-[#0F1E3D] transition-colors"
+            >
+              <span className="flex items-center gap-1.5 text-[11px] font-bold text-[#0F1E3D] dark:text-blue-300">
+                <PhoneCall className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Call Support' : 'تماس تلفنی'}</span>
+              </span>
+              <span dir="ltr" className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums">
+                {settings.supportPhone || '09193872172'}
+              </span>
+            </a>
+
+            <a
+              href={
+                settings.supportTelegram?.startsWith('http')
+                  ? settings.supportTelegram
+                  : `https://t.me/${(settings.supportTelegram || '@youneshayati').replace(/^@/, '')}`
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-xl border border-sky-200 dark:border-sky-900/60 bg-sky-50/60 dark:bg-sky-950/30 p-3 flex flex-col gap-1 hover:border-sky-500 transition-colors"
+            >
+              <span className="flex items-center gap-1.5 text-[11px] font-bold text-sky-700 dark:text-sky-300">
+                <Send className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Telegram Desk' : 'پشتیبانی تلگرام'}</span>
+              </span>
+              <span dir="ltr" className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                {(settings.supportTelegram || 'https://t.me/youneshayati').startsWith('http')
+                  ? `@${(settings.supportTelegram || 'https://t.me/youneshayati').split('/').filter(Boolean).pop()}`
+                  : settings.supportTelegram || '@youneshayati'}
+              </span>
+            </a>
+          </div>
+
           <div className="space-y-3">
-            <label className="block text-xs font-bold text-slate-800 dark:text-slate-100">
-              {isEn ? 'Search Frequently Asked Questions' : 'جستجو در سوالات متداول'}
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-bold text-slate-800 dark:text-slate-100">
+                {isEn ? 'Search Frequently Asked Questions' : 'جستجو در سوالات متداول'}
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setSupportOpen(false);
+                  navigateTo({ name: 'legal', legalType: 'faq' });
+                }}
+                className="text-[11px] font-semibold text-[#0F1E3D] dark:text-blue-300 hover:underline cursor-pointer"
+              >
+                {isEn ? 'Full FAQ Page' : 'صفحه کامل سوالات'}
+              </button>
+            </div>
             <div className="relative">
               <input
                 type="text"
@@ -122,8 +181,8 @@ export const SupportDrawer: React.FC = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={
                   isEn
-                    ? 'e.g., Print, Word, legal validity...'
-                    : 'مثلاً: چاپ، Word، اعتبار قانونی...'
+                    ? 'e.g., Print, Word, Remote sign...'
+                    : 'مثلاً: چاپ، Word، امضای آنلاین...'
                 }
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] ps-9 pe-3 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
               />
@@ -199,14 +258,14 @@ export const SupportDrawer: React.FC = () => {
               <Sparkles className="w-4 h-4" />
               <span>
                 {isEn
-                  ? 'DeskoPlus Instant Help Desk'
-                  : 'جایگاه دستیار هوشمند راهنمای قرارداد (به‌زودی)'}
+                  ? 'DeskoPlus Legal Help Desk'
+                  : 'پشتیبانی تخصصی تنظیم قرارداد دسکو پلاس'}
               </span>
             </div>
             <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
               {isEn
-                ? 'Need custom template assistance? Submit a ticket above and DeskoPlus specialists will respond within business hours.'
-                : 'این بخش برای اتصال دستیار هوشمند پاسخگوی ۲۴ ساعته دسکو پلاس آماده شده است و در نسخه تکمیلی فعال می‌شود.'}
+                ? 'Managed by Younes Hayati. Reach us directly at 09193872172, @youneshayati on Telegram, or submit a ticket above.'
+                : 'مدیر و پشتیبانی دسکو پلاس: یونس حیاتی · برای راهنمایی درباره بندهای قرارداد، پرینت و خروجی Word می‌توانید از طریق شماره ۰۹۱۹۳۸۷۲۱۷۲، تلگرام @youneshayati یا تیکت بالا در ارتباط باشید.'}
             </p>
           </div>
         </div>

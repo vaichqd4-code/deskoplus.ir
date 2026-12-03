@@ -1,21 +1,25 @@
 import React, { useState } from 'react';
 import {
+  Archive,
   BookOpen,
   CreditCard,
-  FileText,
+  Edit3,
+  Headphones,
   Megaphone,
+  Pin,
   Plus,
   RotateCcw,
-  Settings,
   ShieldCheck,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import { DEFAULT_HERO_SLIDES } from '../data/defaultData';
 import { useSanadino } from '../context/SanadinoContext';
-import { BlogPost } from '../types/sanadino';
+import { BlogPost, HeroSlide } from '../types/sanadino';
+import { toPersianDigits } from '../utils/numberToPersianWords';
 
-type AdminTab = 'banners' | 'templates' | 'plans' | 'blog' | 'branding';
+type AdminTab = 'banners' | 'blog' | 'plans' | 'support' | 'archives';
 
 export const AdminPanelModal: React.FC = () => {
   const {
@@ -30,6 +34,10 @@ export const AdminPanelModal: React.FC = () => {
     setPlans,
     blogPosts,
     setBlogPosts,
+    user,
+    toggleDocumentPermanent,
+    deleteSavedDocument,
+    clearAllUserArchives,
     resetAllDemoData,
     showToast,
   } = useSanadino();
@@ -38,68 +46,174 @@ export const AdminPanelModal: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AdminTab>('banners');
   const [editingTemplateId, setEditingTemplateId] = useState<string>(templates[0]?.id ?? '');
 
-  const [newBlogTitle, setNewBlogTitle] = useState('');
-  const [newBlogCategory, setNewBlogCategory] = useState('حقوقی و ملکی');
-  const [newBlogExcerpt, setNewBlogExcerpt] = useState('');
-  const [newBlogBody, setNewBlogBody] = useState('');
+  // Blog Create / Edit state
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [blogTitle, setBlogTitle] = useState('');
+  const [blogCategory, setBlogCategory] = useState('حقوقی و ملکی');
+  const [blogExcerpt, setBlogExcerpt] = useState('');
+  const [blogCover, setBlogCover] = useState('');
+  const [blogBody, setBlogBody] = useState('');
 
   if (!isAdminOpen) return null;
 
   const editingTemplate = templates.find((t) => t.id === editingTemplateId) ?? templates[0];
+  const heroSlides =
+    Array.isArray(settings.heroSlides) && settings.heroSlides.length > 0
+      ? settings.heroSlides
+      : DEFAULT_HERO_SLIDES;
 
-  const handleSiteLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCloseAdmin = () => {
+    setAdminOpen(false);
+    if (typeof window !== 'undefined') {
+      if (window.location.hash === '#admin') {
+        window.location.hash = 'top';
+      }
+      if (window.location.pathname === '/admin' || window.location.pathname.endsWith('/admin')) {
+        window.history.replaceState(null, '', '/');
+      }
+    }
+  };
+
+  const handleHeroSlideImageUpload = (slideId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        setSettings((prev) => ({ ...prev, logoDataUrl: reader.result as string }));
-        showToast(isEn ? 'Brand logo saved.' : 'لوگوی جدید سایت با موفقیت ذخیره شد.');
+        setSettings((prev) => ({
+          ...prev,
+          heroSlides: (prev.heroSlides || DEFAULT_HERO_SLIDES).map((s) =>
+            s.id === slideId ? { ...s, image: reader.result as string } : s
+          ),
+        }));
+        showToast(isEn ? 'Slide image updated.' : 'تصویر اسلاید هیرو به‌روزرسانی شد.');
       }
     };
     reader.readAsDataURL(file);
   };
 
-  const handleHeroBannerUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const updateSlide = (slideId: string, patch: Partial<HeroSlide>) => {
+    setSettings((prev) => ({
+      ...prev,
+      heroSlides: (prev.heroSlides || DEFAULT_HERO_SLIDES).map((s) =>
+        s.id === slideId ? { ...s, ...patch } : s
+      ),
+    }));
+  };
+
+  const handleAddHeroSlide = () => {
+    const newSlide: HeroSlide = {
+      id: `slide-${Date.now()}`,
+      badgeFa: 'پیشنهاد جدید دسکو پلاس',
+      badgeEn: 'New DeskoPlus Highlight',
+      titleFa: 'تنظیم اسناد حرفه‌ای و سریع',
+      titleEn: 'Draft Official Contracts Fast',
+      subtitleFa: 'خروجی استاندارد Word (.docx)، PDF و لینک امضای طرف دوم.',
+      subtitleEn: 'Genuine OpenXML Word, PDF & Remote Second-Party Signing.',
+      ctaFa: 'ورود به استودیو',
+      ctaEn: 'Open Studio',
+      targetUrl: '#studio',
+      image: heroSlides[0]?.image || '',
+    };
+    setSettings((prev) => ({
+      ...prev,
+      heroSlides: [...(prev.heroSlides || DEFAULT_HERO_SLIDES), newSlide],
+    }));
+    showToast(isEn ? 'New hero slide added.' : 'اسلاید جدید به هیرو اضافه شد.');
+  };
+
+  const handleRemoveHeroSlide = (slideId: string) => {
+    if (heroSlides.length <= 1) {
+      showToast(isEn ? 'At least one hero slide must remain.' : 'حداقل یک اسلاید باید باقی بماند.');
+      return;
+    }
+    setSettings((prev) => ({
+      ...prev,
+      heroSlides: (prev.heroSlides || DEFAULT_HERO_SLIDES).filter((s) => s.id !== slideId),
+    }));
+  };
+
+  const handleBlogCoverUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        setSettings((prev) => ({ ...prev, heroBannerImage: reader.result as string }));
-        showToast(isEn ? 'Hero banner image updated.' : 'تصویر بنر هیرو به‌روزرسانی شد.');
+        setBlogCover(reader.result);
       }
     };
     reader.readAsDataURL(file);
   };
 
-  const handleAddBlogPost = (e: React.FormEvent) => {
+  const startEditPost = (post: BlogPost) => {
+    setEditingPostId(post.id);
+    setBlogTitle(post.title);
+    setBlogCategory(post.category);
+    setBlogExcerpt(post.excerpt);
+    setBlogCover(post.coverImage || '');
+    setBlogBody(post.contentParagraphs.join('\n\n'));
+  };
+
+  const resetBlogForm = () => {
+    setEditingPostId(null);
+    setBlogTitle('');
+    setBlogCategory('حقوقی و ملکی');
+    setBlogExcerpt('');
+    setBlogCover('');
+    setBlogBody('');
+  };
+
+  const handleSaveBlogPost = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newBlogTitle.trim() || !newBlogBody.trim()) {
+    if (!blogTitle.trim() || !blogBody.trim()) {
       showToast(
         isEn ? 'Please enter an article title and body.' : 'لطفاً عنوان و متن مقاله را وارد کنید.'
       );
       return;
     }
+
+    const paragraphs = blogBody
+      .split('\n')
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    if (editingPostId) {
+      setBlogPosts((prev) =>
+        prev.map((p) =>
+          p.id === editingPostId
+            ? {
+                ...p,
+                title: blogTitle.trim(),
+                category: blogCategory,
+                excerpt: blogExcerpt.trim() || paragraphs[0]?.slice(0, 120) || p.excerpt,
+                coverImage: blogCover.trim() || p.coverImage,
+                contentParagraphs: paragraphs,
+              }
+            : p
+        )
+      );
+      showToast(isEn ? 'Article updated cleanly.' : 'مقاله با موفقیت ویرایش شد.');
+      resetBlogForm();
+      return;
+    }
+
     const post: BlogPost = {
       id: `blog-${Date.now()}`,
-      title: newBlogTitle.trim(),
-      category: newBlogCategory,
-      excerpt: newBlogExcerpt.trim() || newBlogBody.trim().slice(0, 120) + '...',
-      readTime: isEn ? '4 min read' : '۴ دقیقه مطالعه',
+      title: blogTitle.trim(),
+      category: blogCategory,
+      excerpt: blogExcerpt.trim() || blogBody.trim().slice(0, 120) + '...',
+      readTime: isEn ? '5 min read' : '۵ دقیقه مطالعه',
       date: isEn ? 'Today' : 'امروز',
+      coverImage: blogCover.trim() || undefined,
       svgVariant: 'scale',
-      contentParagraphs: newBlogBody
-        .split('\n')
-        .map((p) => p.trim())
-        .filter(Boolean),
+      contentParagraphs: paragraphs,
     };
     setBlogPosts((prev) => [post, ...prev]);
-    setNewBlogTitle('');
-    setNewBlogExcerpt('');
-    setNewBlogBody('');
+    resetBlogForm();
     showToast(isEn ? 'New article published to blog.' : 'مقاله جدید به وبلاگ اضافه شد.');
   };
+
+  const savedDocs = user?.savedDocs ?? [];
 
   return (
     <div
@@ -114,7 +228,7 @@ export const AdminPanelModal: React.FC = () => {
             <ShieldCheck className="w-5 h-5 text-blue-300" />
             <div>
               <h2 className="text-base sm:text-lg font-extrabold">
-                {isEn ? 'DeskoPlus Unified Admin Panel' : 'پنل مدیریت یکپارچه دسکو پلاس'}
+                {isEn ? 'DeskoPlus Hidden Admin Console' : 'پنل مدیریت مخفی دسکو پلاس (/admin)'}
               </h2>
               <p className="text-[11px] text-blue-200">
                 {isEn
@@ -126,7 +240,7 @@ export const AdminPanelModal: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setAdminOpen(false)}
+            onClick={handleCloseAdmin}
             aria-label={isEn ? 'Close admin panel' : 'بستن پنل مدیریت'}
             className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
           >
@@ -134,13 +248,14 @@ export const AdminPanelModal: React.FC = () => {
           </button>
         </div>
 
+        {/* 5 Streamlined Tabs */}
         <div className="px-4 py-3 bg-slate-50 dark:bg-[#0D1322] border-b border-slate-200 dark:border-slate-800 flex flex-wrap gap-2">
           {[
-            { id: 'banners', label: isEn ? 'Banners & Promo Bar' : 'بنرها و هدر تبلیغاتی', icon: Megaphone },
-            { id: 'templates', label: isEn ? 'Templates & Pricing' : 'قالب‌های قرارداد و قیمت', icon: FileText },
-            { id: 'plans', label: isEn ? 'Pro & Ultra Plans' : 'پلن‌های پرو و اولترا', icon: CreditCard },
-            { id: 'blog', label: isEn ? 'Blog Manager' : 'مدیریت وبلاگ', icon: BookOpen },
-            { id: 'branding', label: isEn ? 'Branding, Logo & Gateway' : 'برندینگ، لوگو و درگاه', icon: Settings },
+            { id: 'banners', label: isEn ? 'Hero Slides & Banners' : 'اسلایدهای هیرو و بنرها', icon: Megaphone },
+            { id: 'blog', label: isEn ? 'Blog Articles' : 'مدیریت وبلاگ', icon: BookOpen },
+            { id: 'plans', label: isEn ? 'Plans & Templates' : 'پلن‌ها و قیمت اسناد', icon: CreditCard },
+            { id: 'support', label: isEn ? 'Support, Card & Trust' : 'پشتیبانی، شماره کارت و نمادها', icon: Headphones },
+            { id: 'archives', label: isEn ? 'User Archives' : 'بایگانی اسناد', icon: Archive },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -163,8 +278,10 @@ export const AdminPanelModal: React.FC = () => {
         </div>
 
         <div className="p-5 sm:p-6 overflow-y-auto space-y-6 flex-1">
+          {/* TAB 1: Hero Slides, Promo Bar, Blog Ad Banner */}
           {activeTab === 'banners' && (
             <div className="space-y-6">
+              {/* Top Animated Promo Bar */}
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-extrabold text-[#0F1E3D] dark:text-white">
@@ -186,7 +303,7 @@ export const AdminPanelModal: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold mb-1">
-                      {isEn ? 'Announcement Text' : 'متن اطلاعیه / تبلیغ'}
+                      {isEn ? 'Announcement Text' : 'متن اطلاعیه / تخفیف'}
                     </label>
                     <input
                       type="text"
@@ -199,7 +316,7 @@ export const AdminPanelModal: React.FC = () => {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold mb-1">
-                      {isEn ? 'Target URL' : 'لینک مقصد'}
+                      {isEn ? 'Target Route / Anchor' : 'لینک مقصد (مثلاً #pricing یا #plan/pro)'}
                     </label>
                     <input
                       type="text"
@@ -207,66 +324,114 @@ export const AdminPanelModal: React.FC = () => {
                       onChange={(e) =>
                         setSettings((p) => ({ ...p, announcementUrl: e.target.value }))
                       }
+                      dir="ltr"
                       className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-                <h3 className="text-sm font-extrabold text-[#0F1E3D] dark:text-white">
-                  {isEn ? 'Hero Clickable Banner' : 'بنر تبلیغاتی قابل کلیک صفحه نخست (Hero)'}
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      {isEn ? 'Banner Headline' : 'تیتر بنر'}
-                    </label>
-                    <input
-                      type="text"
-                      value={settings.heroBannerTitle}
-                      onChange={(e) =>
-                        setSettings((p) => ({ ...p, heroBannerTitle: e.target.value }))
-                      }
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      {isEn ? 'Banner Link' : 'لینک بنر'}
-                    </label>
-                    <input
-                      type="text"
-                      value={settings.heroBannerLink}
-                      onChange={(e) =>
-                        setSettings((p) => ({ ...p, heroBannerLink: e.target.value }))
-                      }
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold mb-1">
-                      {isEn ? 'Banner Subtitle' : 'زیرتیتر بنر'}
-                    </label>
-                    <input
-                      type="text"
-                      value={settings.heroBannerSubtitle}
-                      onChange={(e) =>
-                        setSettings((p) => ({ ...p, heroBannerSubtitle: e.target.value }))
-                      }
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-xs font-semibold cursor-pointer">
-                      <Upload className="w-4 h-4" />
-                      <span>{isEn ? 'Upload Hero Banner Image' : 'آپلود تصویر جدید برای بنر Hero'}</span>
-                      <input type="file" accept="image/*" onChange={handleHeroBannerUpload} className="sr-only" />
-                    </label>
-                  </div>
+              {/* 3D Hero Carousel Slides */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-extrabold text-[#0F1E3D] dark:text-white">
+                    {isEn ? `Hero Carousel Slides (${heroSlides.length})` : `اسلایدهای بنر هیرو (${heroSlides.length})`}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={handleAddHeroSlide}
+                    className="px-3 py-1.5 rounded-xl bg-[#0F1E3D] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Add Slide' : 'افزودن اسلاید'}</span>
+                  </button>
+                </div>
+
+                <div className="space-y-4">
+                  {heroSlides.map((slide, idx) => (
+                    <div
+                      key={slide.id}
+                      className="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-[#0D1322] p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-[#0F1E3D] dark:text-blue-300">
+                          {isEn ? `Slide #${idx + 1}` : `اسلاید شماره ${toPersianDigits(idx + 1)}`}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 text-[11px] font-semibold cursor-pointer">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>{isEn ? 'Upload Image' : 'آپلود تصویر'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => handleHeroSlideImageUpload(slide.id, e)}
+                              className="sr-only"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveHeroSlide(slide.id)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
+                            aria-label={isEn ? 'Delete slide' : 'حذف اسلاید'}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        <input
+                          type="text"
+                          value={slide.badgeFa}
+                          onChange={(e) => updateSlide(slide.id, { badgeFa: e.target.value })}
+                          placeholder="نشان فارسی اسلاید"
+                          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2"
+                        />
+                        <input
+                          type="text"
+                          value={slide.badgeEn}
+                          onChange={(e) => updateSlide(slide.id, { badgeEn: e.target.value })}
+                          placeholder="English Badge"
+                          dir="ltr"
+                          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2"
+                        />
+                        <input
+                          type="text"
+                          value={slide.titleFa}
+                          onChange={(e) => updateSlide(slide.id, { titleFa: e.target.value })}
+                          placeholder="عنوان فارسی"
+                          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2"
+                        />
+                        <input
+                          type="text"
+                          value={slide.titleEn}
+                          onChange={(e) => updateSlide(slide.id, { titleEn: e.target.value })}
+                          placeholder="English Title"
+                          dir="ltr"
+                          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2"
+                        />
+                        <input
+                          type="text"
+                          value={slide.subtitleFa}
+                          onChange={(e) => updateSlide(slide.id, { subtitleFa: e.target.value })}
+                          placeholder="توضیح فارسی"
+                          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2"
+                        />
+                        <input
+                          type="text"
+                          value={slide.targetUrl}
+                          onChange={(e) => updateSlide(slide.id, { targetUrl: e.target.value })}
+                          placeholder="#studio or #tool/mahriyeh"
+                          dir="ltr"
+                          className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2"
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
 
+              {/* In-Blog Banner */}
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-extrabold text-[#0F1E3D] dark:text-white">
@@ -285,242 +450,81 @@ export const AdminPanelModal: React.FC = () => {
                   </label>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      {isEn ? 'Ad Title' : 'عنوان تبلیغ وبلاگ'}
-                    </label>
-                    <input
-                      type="text"
-                      value={settings.blogAdTitle}
-                      onChange={(e) =>
-                        setSettings((p) => ({ ...p, blogAdTitle: e.target.value }))
-                      }
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      {isEn ? 'Target Link' : 'لینک دکمه'}
-                    </label>
-                    <input
-                      type="text"
-                      value={settings.blogAdLink}
-                      onChange={(e) =>
-                        setSettings((p) => ({ ...p, blogAdLink: e.target.value }))
-                      }
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold mb-1">
-                      {isEn ? 'Ad Description' : 'متن توضیحی تبلیغ'}
-                    </label>
-                    <input
-                      type="text"
-                      value={settings.blogAdText}
-                      onChange={(e) =>
-                        setSettings((p) => ({ ...p, blogAdText: e.target.value }))
-                      }
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'templates' && editingTemplate && (
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold mb-1.5">
-                  {isEn ? 'Select template to edit:' : 'انتخاب قالب برای ویرایش:'}
-                </label>
-                <select
-                  value={editingTemplate.id}
-                  onChange={(e) => setEditingTemplateId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2.5 text-xs font-semibold"
-                >
-                  {templates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.title} ({t.isFree ? (isEn ? 'Free' : 'رایگان') : `${t.priceToman} T`})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold mb-1">
-                    {isEn ? 'Template Title' : 'عنوان قالب'}
-                  </label>
                   <input
                     type="text"
-                    value={editingTemplate.title}
+                    value={settings.blogAdTitle}
                     onChange={(e) =>
-                      setTemplates((prev) =>
-                        prev.map((t) =>
-                          t.id === editingTemplate.id ? { ...t, title: e.target.value } : t
-                        )
-                      )
+                      setSettings((p) => ({ ...p, blogAdTitle: e.target.value }))
                     }
+                    placeholder={isEn ? 'Ad Title' : 'عنوان تبلیغ وبلاگ'}
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    {isEn ? 'Single Price (Toman)' : 'قیمت تکی (تومان)'}
-                  </label>
                   <input
-                    type="number"
-                    min={0}
-                    value={editingTemplate.priceToman}
-                    onChange={(e) => {
-                      const val = Number(e.target.value) || 0;
-                      setTemplates((prev) =>
-                        prev.map((t) =>
-                          t.id === editingTemplate.id
-                            ? { ...t, priceToman: val, isFree: val === 0 }
-                            : t
-                        )
-                      );
-                    }}
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs tabular-nums"
+                    type="text"
+                    value={settings.blogAdLink}
+                    onChange={(e) =>
+                      setSettings((p) => ({ ...p, blogAdLink: e.target.value }))
+                    }
+                    dir="ltr"
+                    placeholder="#pricing"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={settings.blogAdText}
+                    onChange={(e) =>
+                      setSettings((p) => ({ ...p, blogAdText: e.target.value }))
+                    }
+                    placeholder={isEn ? 'Ad Description' : 'متن توضیحی تبلیغ'}
+                    className="sm:col-span-2 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
                   />
                 </div>
               </div>
-
-              <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={editingTemplate.isFree}
-                  onChange={(e) =>
-                    setTemplates((prev) =>
-                      prev.map((t) =>
-                        t.id === editingTemplate.id
-                          ? {
-                              ...t,
-                              isFree: e.target.checked,
-                              priceToman: e.target.checked ? 0 : t.priceToman || 35000,
-                            }
-                          : t
-                      )
-                    )
-                  }
-                  className="accent-[#0F1E3D]"
-                />
-                <span>{isEn ? 'Offer this contract template for free' : 'ارائه این قرارداد به صورت کاملاً رایگان'}</span>
-              </label>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">
-                  {isEn ? 'Default Clauses (one per line)' : 'بندهای پیش‌فرض قرارداد (هر بند در یک خط)'}
-                </label>
-                <textarea
-                  rows={5}
-                  value={editingTemplate.clauses.join('\n')}
-                  onChange={(e) => {
-                    const lines = e.target.value.split('\n');
-                    setTemplates((prev) =>
-                      prev.map((t) =>
-                        t.id === editingTemplate.id ? { ...t, clauses: lines } : t
-                      )
-                    );
-                  }}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] p-3 text-xs leading-6"
-                />
-              </div>
             </div>
           )}
 
-          {activeTab === 'plans' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {plans.map((plan) => (
-                <div
-                  key={plan.id}
-                  className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3"
-                >
-                  <h3 className="text-sm font-extrabold text-[#0F1E3D] dark:text-white">
-                    {isEn ? `Edit ${plan.name}` : `ویرایش ${plan.name}`}
-                  </h3>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      {isEn ? '3-Month Price (Toman)' : 'قیمت فعلی ۳ ماهه (تومان)'}
-                    </label>
-                    <input
-                      type="number"
-                      value={plan.priceToman}
-                      onChange={(e) =>
-                        setPlans((prev) =>
-                          prev.map((p) =>
-                            p.id === plan.id ? { ...p, priceToman: Number(e.target.value) || 0 } : p
-                          )
-                        )
-                      }
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      {isEn ? 'Original Price (Toman)' : 'قیمت قبل از تخفیف (تومان)'}
-                    </label>
-                    <input
-                      type="number"
-                      value={plan.originalPriceToman}
-                      onChange={(e) =>
-                        setPlans((prev) =>
-                          prev.map((p) =>
-                            p.id === plan.id
-                              ? { ...p, originalPriceToman: Number(e.target.value) || 0 }
-                              : p
-                          )
-                        )
-                      }
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      {isEn ? 'Offer Badge Label' : 'برچسب پیشنهاد'}
-                    </label>
-                    <input
-                      type="text"
-                      value={plan.badgeText}
-                      onChange={(e) =>
-                        setPlans((prev) =>
-                          prev.map((p) =>
-                            p.id === plan.id ? { ...p, badgeText: e.target.value } : p
-                          )
-                        )
-                      }
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
+          {/* TAB 2: Blog Manager (Create, Edit Existing, Delete) */}
           {activeTab === 'blog' && (
             <div className="space-y-6">
               <form
-                onSubmit={handleAddBlogPost}
+                onSubmit={handleSaveBlogPost}
                 className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 bg-slate-50/70 dark:bg-[#0D1322]"
               >
-                <h3 className="text-sm font-extrabold text-[#0F1E3D] dark:text-white flex items-center gap-1.5">
-                  <Plus className="w-4 h-4" />
-                  <span>{isEn ? 'Publish New Blog Article' : 'انتشار مقاله جدید در وبلاگ'}</span>
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-extrabold text-[#0F1E3D] dark:text-white flex items-center gap-1.5">
+                    {editingPostId ? <Edit3 className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                    <span>
+                      {editingPostId
+                        ? isEn
+                          ? 'Edit Selected Article'
+                          : 'ویرایش مقاله انتخاب‌شده'
+                        : isEn
+                          ? 'Publish New Blog Article'
+                          : 'انتشار مقاله جدید در وبلاگ'}
+                    </span>
+                  </h3>
+                  {editingPostId && (
+                    <button
+                      type="button"
+                      onClick={resetBlogForm}
+                      className="text-xs font-semibold text-slate-500 hover:text-rose-600 cursor-pointer"
+                    >
+                      {isEn ? 'Cancel Edit' : 'انصراف از ویرایش'}
+                    </button>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input
                     type="text"
-                    value={newBlogTitle}
-                    onChange={(e) => setNewBlogTitle(e.target.value)}
+                    value={blogTitle}
+                    onChange={(e) => setBlogTitle(e.target.value)}
                     placeholder={isEn ? 'Article Title' : 'عنوان مقاله'}
                     className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2 text-xs"
                   />
                   <select
-                    value={newBlogCategory}
-                    onChange={(e) => setNewBlogCategory(e.target.value)}
+                    value={blogCategory}
+                    onChange={(e) => setBlogCategory(e.target.value)}
                     className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2 text-xs"
                   >
                     <option value="حقوقی و ملکی">{isEn ? 'Legal & Real Estate' : 'حقوقی و ملکی'}</option>
@@ -528,25 +532,41 @@ export const AdminPanelModal: React.FC = () => {
                     <option value="اداری و مالی">{isEn ? 'Finance & Admin' : 'اداری و مالی'}</option>
                   </select>
                 </div>
-                <input
-                  type="text"
-                  value={newBlogExcerpt}
-                  onChange={(e) => setNewBlogExcerpt(e.target.value)}
-                  placeholder={isEn ? 'Short SEO summary (Meta Description)' : 'خلاصه کوتاه مقاله برای سئو (Meta Description)'}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2 text-xs"
-                />
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="text"
+                    value={blogExcerpt}
+                    onChange={(e) => setBlogExcerpt(e.target.value)}
+                    placeholder={isEn ? 'Short SEO summary (Meta Description)' : 'خلاصه کوتاه مقاله برای سئو'}
+                    className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2 text-xs"
+                  />
+                  <label className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 bg-white dark:bg-[#131B2E] px-3 py-2 text-xs font-semibold cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Upload Cover Image' : 'آپلود تصویر کاور'}</span>
+                    <input type="file" accept="image/*" onChange={handleBlogCoverUpload} className="sr-only" />
+                  </label>
+                </div>
+
                 <textarea
-                  rows={3}
-                  value={newBlogBody}
-                  onChange={(e) => setNewBlogBody(e.target.value)}
-                  placeholder={isEn ? 'Full article content...' : 'متن کامل مقاله...'}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] p-3 text-xs"
+                  rows={4}
+                  value={blogBody}
+                  onChange={(e) => setBlogBody(e.target.value)}
+                  placeholder={isEn ? 'Full article paragraphs...' : 'متن کامل مقاله (هر پاراگراف در یک خط)...'}
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] p-3 text-xs leading-relaxed"
                 />
+
                 <button
                   type="submit"
                   className="btn-navy-tactile text-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
                 >
-                  {isEn ? 'Publish to Carousel' : 'انتشار در کاروسل وبلاگ'}
+                  {editingPostId
+                    ? isEn
+                      ? 'Save Article Changes'
+                      : 'ذخیره تغییرات مقاله'
+                    : isEn
+                      ? 'Publish to Carousel'
+                      : 'انتشار در کاروسل وبلاگ'}
                 </button>
               </form>
 
@@ -559,66 +579,280 @@ export const AdminPanelModal: React.FC = () => {
                     key={post.id}
                     className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-between gap-3 text-xs"
                   >
-                    <div>
-                      <p className="font-bold text-slate-900 dark:text-white">{post.title}</p>
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 dark:text-white truncate">{post.title}</p>
                       <p className="text-[11px] text-slate-500">
                         {post.category} · {post.date}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBlogPosts((prev) => prev.filter((p) => p.id !== post.id));
-                        showToast(isEn ? 'Article deleted.' : 'مقاله حذف شد.');
-                      }}
-                      aria-label={isEn ? `Delete ${post.title}` : `حذف مقاله ${post.title}`}
-                      className="p-2 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => startEditPost(post)}
+                        aria-label={isEn ? `Edit ${post.title}` : `ویرایش مقاله ${post.title}`}
+                        className="p-2 rounded-lg text-slate-500 hover:text-[#0F1E3D] dark:hover:text-blue-300 cursor-pointer"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBlogPosts((prev) => prev.filter((p) => p.id !== post.id));
+                          if (editingPostId === post.id) resetBlogForm();
+                          showToast(isEn ? 'Article deleted.' : 'مقاله حذف شد.');
+                        }}
+                        aria-label={isEn ? `Delete ${post.title}` : `حذف مقاله ${post.title}`}
+                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {activeTab === 'branding' && (
+          {/* TAB 3: Plans & Contract Template Pricing */}
+          {activeTab === 'plans' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {plans.map((plan) => (
+                  <div
+                    key={plan.id}
+                    className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3"
+                  >
+                    <h3 className="text-sm font-extrabold text-[#0F1E3D] dark:text-white">
+                      {isEn ? `Edit ${plan.name}` : `ویرایش ${plan.name}`}
+                    </h3>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">
+                          {isEn ? '3-Month Price (Toman)' : 'قیمت ۳ ماهه (تومان)'}
+                        </label>
+                        <input
+                          type="number"
+                          value={plan.priceToman}
+                          onChange={(e) =>
+                            setPlans((prev) =>
+                              prev.map((p) =>
+                                p.id === plan.id ? { ...p, priceToman: Number(e.target.value) || 0 } : p
+                              )
+                            )
+                          }
+                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">
+                          {isEn ? 'Original Price' : 'قیمت قبل تخفیف'}
+                        </label>
+                        <input
+                          type="number"
+                          value={plan.originalPriceToman}
+                          onChange={(e) =>
+                            setPlans((prev) =>
+                              prev.map((p) =>
+                                p.id === plan.id
+                                  ? { ...p, originalPriceToman: Number(e.target.value) || 0 }
+                                  : p
+                              )
+                            )
+                          }
+                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs tabular-nums"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">
+                        {isEn ? 'Offer Badge Label' : 'برچسب پیشنهاد'}
+                      </label>
+                      <input
+                        type="text"
+                        value={plan.badgeText}
+                        onChange={(e) =>
+                          setPlans((prev) =>
+                            prev.map((p) =>
+                              p.id === plan.id ? { ...p, badgeText: e.target.value } : p
+                            )
+                          )
+                        }
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">
+                        {isEn ? 'Plan Features (one per line)' : 'ویژگی‌های پلن (هر مورد در یک خط)'}
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={plan.features.join('\n')}
+                        onChange={(e) => {
+                          const feats = e.target.value.split('\n').filter(Boolean);
+                          setPlans((prev) =>
+                            prev.map((p) => (p.id === plan.id ? { ...p, features: feats } : p))
+                          );
+                        }}
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] p-2.5 text-xs"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {editingTemplate && (
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+                  <h3 className="text-sm font-extrabold text-[#0F1E3D] dark:text-white">
+                    {isEn ? 'Edit Contract Template & Price' : 'ویرایش قیمت و بندهای قالب قرارداد'}
+                  </h3>
+                  <select
+                    value={editingTemplate.id}
+                    onChange={(e) => setEditingTemplateId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2.5 text-xs font-semibold"
+                  >
+                    {templates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title} ({t.isFree ? (isEn ? 'Free' : 'رایگان') : `${t.priceToman} T`})
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      value={editingTemplate.title}
+                      onChange={(e) =>
+                        setTemplates((prev) =>
+                          prev.map((t) =>
+                            t.id === editingTemplate.id ? { ...t, title: e.target.value } : t
+                          )
+                        )
+                      }
+                      className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={editingTemplate.priceToman}
+                      onChange={(e) => {
+                        const val = Number(e.target.value) || 0;
+                        setTemplates((prev) =>
+                          prev.map((t) =>
+                            t.id === editingTemplate.id
+                              ? { ...t, priceToman: val, isFree: val === 0 }
+                              : t
+                          )
+                        );
+                      }}
+                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs tabular-nums"
+                    />
+                  </div>
+
+                  <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editingTemplate.isFree}
+                      onChange={(e) =>
+                        setTemplates((prev) =>
+                          prev.map((t) =>
+                            t.id === editingTemplate.id
+                              ? {
+                                  ...t,
+                                  isFree: e.target.checked,
+                                  priceToman: e.target.checked ? 0 : t.priceToman || 35000,
+                                }
+                              : t
+                          )
+                        )
+                      }
+                      className="accent-[#0F1E3D]"
+                    />
+                    <span>{isEn ? 'Offer this template free' : 'ارائه این قالب به صورت رایگان'}</span>
+                  </label>
+
+                  <textarea
+                    rows={4}
+                    value={editingTemplate.clauses.join('\n')}
+                    onChange={(e) => {
+                      const lines = e.target.value.split('\n');
+                      setTemplates((prev) =>
+                        prev.map((t) =>
+                          t.id === editingTemplate.id ? { ...t, clauses: lines } : t
+                        )
+                      );
+                    }}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] p-3 text-xs leading-6"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 4: Support Phone/Telegram, Bank Card & Trust Badges (NO brand/logo editors) */}
+          {activeTab === 'support' && (
             <div className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold mb-1">
-                    {isEn ? 'Brand Name (Header & Footer)' : 'نام برند در هدر و فوتر'}
+                    {isEn ? 'Support Phone Number' : 'شماره تلفن پشتیبانی'}
                   </label>
                   <input
                     type="text"
-                    value={settings.siteTitle}
+                    value={settings.supportPhone}
                     onChange={(e) =>
-                      setSettings((p) => ({ ...p, siteTitle: e.target.value }))
+                      setSettings((p) => ({ ...p, supportPhone: e.target.value }))
                     }
+                    dir="ltr"
+                    placeholder="09193872172"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs tabular-nums"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    {isEn ? 'Support Telegram ID / URL' : 'آیدی یا لینک تلگرام پشتیبانی'}
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.supportTelegram}
+                    onChange={(e) =>
+                      setSettings((p) => ({ ...p, supportTelegram: e.target.value }))
+                    }
+                    dir="ltr"
+                    placeholder="https://t.me/youneshayati"
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold mb-1">
-                    {isEn ? 'Custom Site Logo' : 'لوگوی اختصاصی سایت'}
+                    {isEn ? 'Payment Card Number (16-digit)' : 'شماره کارت بانکی واریز'}
                   </label>
-                  <div className="flex items-center gap-2">
-                    <label className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 px-3 py-2 text-xs font-semibold cursor-pointer">
-                      <Upload className="w-4 h-4" />
-                      <span>{isEn ? 'Upload Site Logo' : 'آپلود لوگوی سایت'}</span>
-                      <input type="file" accept="image/*" onChange={handleSiteLogoUpload} className="sr-only" />
-                    </label>
-                    {settings.logoDataUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setSettings((p) => ({ ...p, logoDataUrl: '' }))}
-                        className="px-3 py-2 rounded-xl border border-rose-200 text-rose-600 text-xs font-semibold cursor-pointer"
-                      >
-                        {isEn ? 'Remove Logo' : 'حذف لوگو'}
-                      </button>
-                    )}
-                  </div>
+                  <input
+                    type="text"
+                    value={settings.paymentCardNumber}
+                    onChange={(e) =>
+                      setSettings((p) => ({ ...p, paymentCardNumber: e.target.value }))
+                    }
+                    dir="ltr"
+                    placeholder="6037-9974-1204-8821"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs tabular-nums"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    {isEn ? 'Cardholder Name' : 'نام صاحب کارت'}
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.paymentCardHolder}
+                    onChange={(e) =>
+                      setSettings((p) => ({ ...p, paymentCardHolder: e.target.value }))
+                    }
+                    placeholder="شرکت فناوری دسکو پلاس"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
+                  />
                 </div>
 
                 <div>
@@ -631,7 +865,6 @@ export const AdminPanelModal: React.FC = () => {
                     onChange={(e) =>
                       setSettings((p) => ({ ...p, enamadCode: e.target.value }))
                     }
-                    placeholder={isEn ? 'eNamad badge ID' : 'کد یا شناسه اینماد'}
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
                   />
                 </div>
@@ -646,7 +879,6 @@ export const AdminPanelModal: React.FC = () => {
                     onChange={(e) =>
                       setSettings((p) => ({ ...p, samandehiCode: e.target.value }))
                     }
-                    placeholder={isEn ? 'Samandehi badge ID' : 'کد یا شناسه ساماندهی'}
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
                   />
                 </div>
@@ -685,6 +917,88 @@ export const AdminPanelModal: React.FC = () => {
                   {isEn ? 'Reset All Settings to Default' : 'بازنشانی تمام تنظیمات به حالت پیش‌فرض'}
                 </span>
               </button>
+            </div>
+          )}
+
+          {/* TAB 5: User Saved Archives Manager */}
+          {activeTab === 'archives' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#0F1E3D] dark:text-white">
+                    {isEn
+                      ? `Saved Documents on This Browser (${savedDocs.length})`
+                      : `مدیریت اسناد ذخیره‌شده (${toPersianDigits(savedDocs.length)})`}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {isEn
+                      ? 'Inspect retention status, pin important documents, or purge saved items.'
+                      : 'مشاهده وضعیت ماندگاری ۷ روزه، پین دائمی یا پاکسازی اسناد ذخیره‌شده کاربران.'}
+                  </p>
+                </div>
+
+                {savedDocs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearAllUserArchives}
+                    className="px-3.5 py-2 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-600 text-xs font-bold hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Clear All Archives' : 'حذف همه اسناد بایگانی'}</span>
+                  </button>
+                )}
+              </div>
+
+              {savedDocs.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 p-8 text-center text-xs text-slate-500">
+                  {isEn ? 'No saved documents exist right now.' : 'در حال حاضر سندی در بایگانی ذخیره نشده است.'}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {savedDocs.map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-900 dark:text-white">{doc.title}</p>
+                        <p className="text-[11px] text-slate-500 tabular-nums">
+                          {doc.trackingCode} · {doc.createdAt} ·{' '}
+                          {doc.isPermanent
+                            ? isEn
+                              ? 'Permanent'
+                              : 'ثبت دائمی'
+                            : isEn
+                              ? '7-day retention'
+                              : 'نگهداری ۷ روزه'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleDocumentPermanent(doc.id)}
+                          className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                            doc.isPermanent
+                              ? 'border-emerald-300 text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <Pin className="w-3 h-3" />
+                          <span>{doc.isPermanent ? (isEn ? 'Pinned' : 'دائمی') : isEn ? 'Pin' : 'دائمی‌کردن'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteSavedDocument(doc.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
+                          aria-label={isEn ? 'Delete archived doc' : 'حذف سند بایگانی'}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

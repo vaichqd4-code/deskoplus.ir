@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bookmark, Check, Crown, LogOut, Phone, X } from 'lucide-react';
+import { Bookmark, Check, LogOut, Phone, X } from 'lucide-react';
 import { useSanadino } from '../context/SanadinoContext';
 import { normalizeDigits } from '../utils/numberToPersianWords';
 import { BrandLogoSlot } from './BrandLogoSlot';
+import { CrownBadge } from './CrownBadge';
 
 export const AuthOtpModal: React.FC = () => {
   const {
@@ -12,7 +13,8 @@ export const AuthOtpModal: React.FC = () => {
     user,
     loginUser,
     logoutUser,
-    setSelectedTemplateId,
+    loadArchivedDocument,
+    navigateTo,
     showToast,
   } = useSanadino();
 
@@ -160,33 +162,30 @@ export const AuthOtpModal: React.FC = () => {
                     {user.phoneOrEmail}
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0F1E3D] dark:text-blue-300">
-                  <Crown className="w-4 h-4" />
-                  <span>
-                    {user.plan === 'ultra'
-                      ? isEn
-                        ? 'Ultra Pass'
-                        : 'اشتراک اولترا'
-                      : user.plan === 'pro'
-                        ? isEn
-                          ? 'Pro Pass'
-                          : 'اشتراک پرو'
-                        : isEn
-                          ? 'Standard'
-                          : 'کاربر عادی'}
-                  </span>
-                </span>
+                <CrownBadge plan={user.plan} size="sm" variant="pill" />
               </div>
 
               <div>
-                <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2 flex items-center gap-1.5">
-                  <Bookmark className="w-4 h-4 text-[#0F1E3D] dark:text-blue-300" />
-                  <span>
-                    {isEn
-                      ? `My Saved Documents (${user.savedDocs.length})`
-                      : `اسناد ذخیره‌شده من (${user.savedDocs.length})`}
-                  </span>
-                </h4>
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                    <Bookmark className="w-4 h-4 text-[#0F1E3D] dark:text-blue-300" />
+                    <span>
+                      {isEn
+                        ? `My Saved Documents (${user.savedDocs.length})`
+                        : `اسناد ذخیره‌شده من (${user.savedDocs.length})`}
+                    </span>
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthOpen(false);
+                      navigateTo({ name: 'archive' });
+                    }}
+                    className="text-[11px] font-bold text-[#0F1E3D] dark:text-blue-300 hover:underline cursor-pointer"
+                  >
+                    {isEn ? 'Open Full Archive' : 'مشاهده بایگانی کامل'}
+                  </button>
+                </div>
 
                 {user.savedDocs.length === 0 ? (
                   <p className="text-xs text-slate-500 dark:text-slate-400 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-4 text-center">
@@ -210,12 +209,12 @@ export const AuthOtpModal: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => {
-                            setSelectedTemplateId(doc.templateId);
+                            loadArchivedDocument(doc);
                             setAuthOpen(false);
                           }}
-                          className="text-xs font-semibold text-[#0F1E3D] dark:text-blue-300 hover:underline cursor-pointer"
+                          className="text-xs font-semibold text-[#0F1E3D] dark:text-blue-300 hover:underline cursor-pointer shrink-0"
                         >
-                          {isEn ? 'Open Template' : 'باز کردن قالب'}
+                          {isEn ? 'Open & Edit' : 'باز کردن و ویرایش'}
                         </button>
                       </div>
                     ))}

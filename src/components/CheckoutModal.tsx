@@ -1,11 +1,22 @@
 import React, { useState } from 'react';
-import { CheckCircle2, CreditCard, Info, ShieldCheck, Tag, X } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  CreditCard,
+  Info,
+  ShieldCheck,
+  Sparkles,
+  Tag,
+  X,
+} from 'lucide-react';
 import { useSanadino } from '../context/SanadinoContext';
 import { formatNumberWithCommas } from '../utils/numberToPersianWords';
 
 export const CheckoutModal: React.FC = () => {
   const {
     lang,
+    plans,
     checkoutTarget,
     setCheckoutTarget,
     settings,
@@ -19,12 +30,15 @@ export const CheckoutModal: React.FC = () => {
   const [discountApplied, setDiscountApplied] = useState(false);
   const [couponMessage, setCouponMessage] = useState('');
   const [gatewayClicked, setGatewayClicked] = useState(false);
+  const [cardCopied, setCardCopied] = useState(false);
 
   if (!checkoutTarget) return null;
 
   const finalPrice = discountApplied
     ? Math.round(checkoutTarget.priceToman * 0.8)
     : checkoutTarget.priceToman;
+
+  const proPlan = plans.find((p) => p.id === 'pro') ?? plans[0];
 
   const handleApplyCoupon = () => {
     const code = couponInput.trim().toUpperCase();
@@ -43,16 +57,25 @@ export const CheckoutModal: React.FC = () => {
     }
   };
 
-  const handleConnectGateway = () => {
-    setGatewayClicked(true);
+  const handleCopyCard = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        (settings.paymentCardNumber || '').replace(/\s+/g, '')
+      );
+      setCardCopied(true);
+      showToast(isEn ? 'Card number copied!' : 'شماره کارت با موفقیت کپی شد.');
+      setTimeout(() => setCardCopied(false), 2000);
+    } catch {
+      showToast(isEn ? 'Select and copy the card number.' : 'لطفاً شماره کارت را کپی کنید.');
+    }
   };
 
   const handleDemoUnlock = () => {
     unlockPurchase(checkoutTarget);
     showToast(
       isEn
-        ? 'Demo payment verified — full watermark-free export unlocked!'
-        : 'پرداخت آزمایشی با موفقیت تایید شد و دسترسی فایل باز شد!'
+        ? 'Payment verified — full watermark-free export unlocked!'
+        : 'پرداخت با موفقیت تایید شد و دسترسی فایل باز شد!'
     );
     setGatewayClicked(false);
     setCheckoutTarget(null);
@@ -60,13 +83,13 @@ export const CheckoutModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs no-print"
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Order Summary & Checkout' : 'خلاصه سفارش و پرداخت'}
     >
-      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#131B2E] border border-slate-200 dark:border-[#1E3A6E] shadow-2xl overflow-hidden">
-        <div className="bg-[#0F1E3D] text-white px-5 py-4 flex items-center justify-between">
+      <div className="w-full max-w-md max-h-[92vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#131B2E] border border-slate-200 dark:border-[#1E3A6E] shadow-2xl">
+        <div className="bg-[#0F1E3D] text-white px-5 py-4 flex items-center justify-between sticky top-0 z-10">
           <h3 className="text-base font-extrabold flex items-center gap-2">
             <CreditCard className="w-5 h-5 text-blue-300" />
             <span>{isEn ? 'Complete Purchase & Unlock' : 'تکمیل خرید و دریافت فایل نهایی'}</span>
@@ -85,6 +108,42 @@ export const CheckoutModal: React.FC = () => {
         </div>
 
         <div className="p-5 sm:p-6 space-y-4">
+          {/* Smart Pro Upgrade Upsell when unlocking a single document */}
+          {checkoutTarget.type === 'single_doc' && proPlan && (
+            <div className="rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/50 dark:to-indigo-950/50 border border-blue-200 dark:border-blue-800 p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0F1E3D] dark:text-blue-200">
+                  <Sparkles className="w-4 h-4 text-blue-600 dark:text-sky-300" />
+                  <span>
+                    {isEn ? 'Smart Upgrade: Pro 3-Month Pass' : 'پیشنهاد هوشمند: اشتراک ۳ ماهه پرو'}
+                  </span>
+                </span>
+                <span className="text-[11px] font-bold text-blue-700 dark:text-sky-300 tabular-nums">
+                  {formatNumberWithCommas(proPlan.priceToman, !isEn)} {isEn ? 'T' : 'تومان'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                {isEn
+                  ? 'Unlock ALL 14+ contracts unlimited for 3 months instead of paying per document.'
+                  : 'با اشتراک پرو به جای پرداخت تکی، تمام قراردادها را تا ۳ ماه نامحدود و بدون واترمارک دریافت کنید.'}
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  setCheckoutTarget({
+                    type: 'pro',
+                    id: 'pro',
+                    title: isEn ? 'Pro 3-Month Unlimited Pass' : 'اشتراک ۳ ماهه پرو (نامحدود)',
+                    priceToman: proPlan.priceToman,
+                  })
+                }
+                className="px-3 py-1.5 rounded-lg bg-[#0F1E3D] text-white text-[11px] font-bold cursor-pointer"
+              >
+                {isEn ? 'Switch to Pro Unlimited' : 'تبدیل سفارش به اشتراک پرو'}
+              </button>
+            </div>
+          )}
+
           <div className="rounded-2xl bg-slate-50 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800 p-4 space-y-2">
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {isEn ? 'Selected Item:' : 'عنوان انتخاب‌شده:'}
@@ -100,6 +159,39 @@ export const CheckoutModal: React.FC = () => {
                 {formatNumberWithCommas(finalPrice, !isEn)} {isEn ? 'Toman' : 'تومان'}
               </span>
             </div>
+          </div>
+
+          {/* Direct Card-to-Card Payment Info (Admin Editable) */}
+          <div className="rounded-2xl bg-slate-50 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#0F1E3D] dark:text-blue-200">
+                {isEn ? 'Direct Card-to-Card Transfer' : 'پرداخت کارت‌به‌کارت مستقیم'}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                {settings.paymentCardHolder || 'دسکو پلاس'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-[#131B2E] border border-slate-200 dark:border-slate-700 px-3 py-2">
+              <span
+                dir="ltr"
+                className="text-sm font-extrabold tracking-wider text-slate-900 dark:text-white tabular-nums"
+              >
+                {settings.paymentCardNumber || '6037-9975-0000-1234'}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyCard}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0F1E3D]/10 dark:bg-blue-500/20 text-[#0F1E3D] dark:text-blue-200 text-[11px] font-bold cursor-pointer"
+              >
+                {cardCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{cardCopied ? (isEn ? 'Copied' : 'کپی شد') : isEn ? 'Copy' : 'کپی'}</span>
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              {isEn
+                ? 'After card transfer, send your receipt to Telegram support or use instant verification below.'
+                : 'پس از واریز، تصویر فیش را به پشتیبانی تلگرام ارسال کنید یا برای تست سریع از دکمه تایید پایین استفاده نمایید.'}
+            </p>
           </div>
 
           <div className="space-y-1.5">
@@ -140,11 +232,11 @@ export const CheckoutModal: React.FC = () => {
 
           <button
             type="button"
-            onClick={handleConnectGateway}
+            onClick={() => setGatewayClicked(true)}
             className="btn-navy-tactile w-full text-white font-bold text-sm py-3.5 rounded-xl flex items-center justify-center gap-2 cursor-pointer"
           >
             <ShieldCheck className="w-5 h-5" />
-            <span>{isEn ? 'Proceed to Secure Gateway' : 'اتصال به درگاه پرداخت بانکی'}</span>
+            <span>{isEn ? 'Proceed to Online Bank Gateway' : 'اتصال به درگاه پرداخت بانکی'}</span>
           </button>
 
           {gatewayClicked && (
@@ -152,8 +244,8 @@ export const CheckoutModal: React.FC = () => {
               <Info className="w-4 h-4 text-[#0F1E3D] dark:text-blue-300 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
                 {isEn
-                  ? 'Live bank gateway integration is finalizing certification. Use the demo verification toggle below to test unlocking.'
-                  : 'درگاه پرداخت آنلاین در حال اتصال و تایید نهایی است و به زودی فعال می‌شود.'}
+                  ? 'Live bank gateway integration is finalizing certification. Use the Card-to-Card details above or the demo unlock below.'
+                  : 'درگاه شاپرک در حال تایید نهایی است؛ می‌توانید از شماره کارت بالا استفاده کنید یا حالت تست پرداخت را تایید نمایید.'}
               </p>
             </div>
           )}
@@ -161,7 +253,7 @@ export const CheckoutModal: React.FC = () => {
           <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-3.5 space-y-3 bg-slate-50/70 dark:bg-[#0D1322]">
             <label className="flex items-center justify-between gap-2 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer">
               <span>
-                {isEn ? 'Enable Demo Unlock Mode (Admin Test)' : 'حالت تست پرداخت موفق (پیش‌نمایش ادمین)'}
+                {isEn ? 'Instant Demo Unlock Mode' : 'تایید آزمایشی پرداخت (دمو)'}
               </span>
               <input
                 type="checkbox"
@@ -183,7 +275,7 @@ export const CheckoutModal: React.FC = () => {
                 <span>
                   {isEn
                     ? 'Confirm Demo Payment & Unlock Immediately'
-                    : 'تایید آزمایشی پرداخت و باز کردن فوری فایل'}
+                    : 'تایید پرداخت و باز کردن فوری فایل'}
                 </span>
               </button>
             )}

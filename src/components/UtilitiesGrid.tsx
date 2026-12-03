@@ -1,24 +1,33 @@
 import React, { useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowLeftRight,
+  ArrowRight,
+  BookOpen,
   Building,
+  Car,
   ChevronDown,
+  ExternalLink,
   FileSpreadsheet,
+  FileText,
+  Gem,
   Landmark,
   Receipt,
-  Wallet,
+  Scale,
   X,
 } from 'lucide-react';
 import { handleSheenMouseMove, useSanadino } from '../context/SanadinoContext';
+import { UTILITY_GUIDES } from '../data/utilityGuidesData';
+import { UtilityToolId } from '../types/sanadino';
 import {
+  CarTransferCalculatorTool,
+  DiyehCalculatorTool,
   LoanCalculatorTool,
+  MahriyehCalculatorTool,
   NumberWordsTool,
   RealEstateTool,
-  SalaryCalculatorTool,
 } from './utilities/FinancialCalculators';
 import { QuickInvoiceTool, QuickReceiptTool } from './utilities/ReceiptInvoiceTools';
-
-type UtilityToolId = 'receipt' | 'invoice' | 'words' | 'realestate' | 'loan' | 'salary';
 
 interface UtilityCardMeta {
   id: UtilityToolId;
@@ -30,14 +39,14 @@ interface UtilityCardMeta {
   badgeStyle: string;
 }
 
-const UTILITY_CARDS: UtilityCardMeta[] = [
+export const UTILITY_CARDS: UtilityCardMeta[] = [
   {
     id: 'receipt',
     icon: Receipt,
-    titleFa: 'رسیدساز سریع',
+    titleFa: 'رسیدساز سریع (عمودی POS / A4)',
     titleEn: 'Quick Payment Receipt',
-    descFa: 'ساخت رسید فوری متنی، تصویر گالری و PDF',
-    descEn: 'Instant text, PNG gallery & PDF receipt card',
+    descFa: 'ساخت رسید فوری POS یا افقی با خروجی گالری و PDF',
+    descEn: 'Vertical POS & A4 receipt card with PNG & PDF export',
     badgeStyle:
       'bg-gradient-to-br from-emerald-50 to-emerald-100/90 dark:from-emerald-950/75 dark:to-emerald-900/45 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-700/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_4px_10px_-2px_rgba(16,185,129,0.2)]',
   },
@@ -46,17 +55,27 @@ const UTILITY_CARDS: UtilityCardMeta[] = [
     icon: FileSpreadsheet,
     titleFa: 'فاکتورساز فروشگاهی و رسمی',
     titleEn: 'Pro Invoice Generator',
-    descFa: 'ردیف کالا، تخفیف، ۱۰٪ ارزش افزوده و A4',
-    descEn: 'Line items, discounts, VAT & A4 PDF export',
+    descFa: 'ردیف کالا، تخفیف، ۱۰٪ ارزش افزوده و خروجی POS/A4',
+    descEn: 'Line items, discounts, 10% VAT & POS / A4 PDF export',
     badgeStyle:
       'bg-gradient-to-br from-blue-50 to-sky-100/90 dark:from-blue-950/75 dark:to-sky-900/45 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-700/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_4px_10px_-2px_rgba(37,99,235,0.2)]',
   },
   {
+    id: 'mahriyeh',
+    icon: Gem,
+    titleFa: 'محاسبه‌گر آنلاین مهریه (بانک مرکزی و سکه)',
+    titleEn: 'Online Mahriyeh Calculator',
+    descFa: 'شاخص رسمی بانک مرکزی (۱۳۶۰ تا ۱۴۰۵) + نرخ روز سکه',
+    descEn: 'Official Central Bank CPI index (1360–1405) + gold coins',
+    badgeStyle:
+      'bg-gradient-to-br from-rose-50 to-pink-100/90 dark:from-rose-950/75 dark:to-pink-900/45 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-700/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_4px_10px_-2px_rgba(225,29,72,0.2)]',
+  },
+  {
     id: 'words',
     icon: ArrowLeftRight,
-    titleFa: 'تبدیل عدد به حروف',
+    titleFa: 'تبدیل عدد به حروف (چک صیادی)',
     titleEn: 'Number to Words',
-    descFa: 'مخصوص نوشتن چک صیادی و قراردادها',
+    descFa: 'تبدیل دقیق مبالغ عددی تومان و ریال به حروف و برعکس',
     descEn: 'Convert numbers & Persian words accurately',
     badgeStyle:
       'bg-gradient-to-br from-violet-50 to-purple-100/90 dark:from-violet-950/75 dark:to-purple-900/45 text-violet-700 dark:text-violet-300 border border-violet-200/80 dark:border-violet-700/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_4px_10px_-2px_rgba(124,58,237,0.2)]',
@@ -64,37 +83,184 @@ const UTILITY_CARDS: UtilityCardMeta[] = [
   {
     id: 'realestate',
     icon: Building,
-    titleFa: 'کمیسیون املاک و رهن',
+    titleFa: 'کمیسیون املاک و تبدیل رهن',
     titleEn: 'Real Estate Commission',
-    descFa: 'تعرفه قانونی خرید، اجاره و تبدیل رهن',
-    descEn: 'Brokerage fees, VAT & deposit-to-rent calc',
+    descFa: 'تعرفه قانونی خرید، اجاره، ارزش افزوده و تبدیل رهن',
+    descEn: 'Brokerage fees, VAT & deposit-to-rent calculator',
     badgeStyle:
       'bg-gradient-to-br from-amber-50 to-orange-100/90 dark:from-amber-950/75 dark:to-orange-900/45 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-700/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_4px_10px_-2px_rgba(217,119,6,0.2)]',
   },
   {
+    id: 'car-transfer',
+    icon: Car,
+    titleFa: 'هزینه انتقال سند و پلاک خودرو ۱۴۰۵',
+    titleEn: '1405 Car Transfer & Plate Costs',
+    descFa: 'مالیات ۰.۵٪/۱٪، تعویض پلاک ۲ میلیونی، وکالت محضر و تفکیک خریدار/فروشنده',
+    descEn: '0.5%/1% transfer tax, 2M plate replacement & buyer/seller split',
+    badgeStyle:
+      'bg-gradient-to-br from-sky-50 to-indigo-100/90 dark:from-sky-950/75 dark:to-indigo-900/45 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-700/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_4px_10px_-2px_rgba(2,132,199,0.2)]',
+  },
+  {
+    id: 'diyeh',
+    icon: Scale,
+    titleFa: 'محاسبه‌گر آنلاین دیه و اَرش ۱۴۰۵',
+    titleEn: '1405 Official Diyeh & Arsh Calculator',
+    descFa: 'نرخ رسمی قوه قضائیه (۲.۱ عادی / ۲.۸ حرام) + درصد پزشکی قانونی',
+    descEn: 'Official 2.1B regular / 2.8B Haram rate with forensic % split',
+    badgeStyle:
+      'bg-gradient-to-br from-indigo-50 to-slate-100/90 dark:from-indigo-950/75 dark:to-slate-900/45 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-700/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_4px_10px_-2px_rgba(79,70,229,0.2)]',
+  },
+  {
     id: 'loan',
     icon: Landmark,
-    titleFa: 'اقساط وام و دیرکرد',
-    titleEn: 'Loan & Interest Calc',
-    descFa: 'محاسبه قسط ماهانه، سود کل و خسارت تاخیر',
+    titleFa: 'اقساط وام و خسارت دیرکرد',
+    titleEn: 'Loan & Interest Calculator',
+    descFa: 'محاسبه قسط ماهانه، سود کل و جریمه تاخیر پرداخت',
     descEn: 'Monthly installment, total interest & penalty',
     badgeStyle:
       'bg-gradient-to-br from-teal-50 to-cyan-100/90 dark:from-teal-950/75 dark:to-cyan-900/45 text-teal-700 dark:text-teal-300 border border-teal-200/80 dark:border-teal-700/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_4px_10px_-2px_rgba(13,148,136,0.2)]',
   },
-  {
-    id: 'salary',
-    icon: Wallet,
-    titleFa: 'حقوق، عیدی و سنوات',
-    titleEn: 'Salary, Bonus & Severance',
-    descFa: 'برآورد حقوق خالص، بیمه، عیدی و سنوات',
-    descEn: 'Net monthly salary, 7% insurance & bonus',
-    badgeStyle:
-      'bg-gradient-to-br from-indigo-50 to-indigo-100/90 dark:from-indigo-950/75 dark:to-indigo-900/45 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-700/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_4px_10px_-2px_rgba(79,70,229,0.2)]',
-  },
 ];
 
+function renderUtilityComponent(id: UtilityToolId | null) {
+  switch (id) {
+    case 'receipt':
+      return <QuickReceiptTool />;
+    case 'invoice':
+      return <QuickInvoiceTool />;
+    case 'mahriyeh':
+      return <MahriyehCalculatorTool />;
+    case 'car-transfer':
+      return <CarTransferCalculatorTool />;
+    case 'diyeh':
+      return <DiyehCalculatorTool />;
+    case 'words':
+      return <NumberWordsTool />;
+    case 'realestate':
+      return <RealEstateTool />;
+    case 'loan':
+      return <LoanCalculatorTool />;
+    default:
+      return null;
+  }
+}
+
+export const UtilityToolPage: React.FC<{ toolId: UtilityToolId }> = ({ toolId }) => {
+  const { lang, navigateTo, openTemplateInStudio } = useSanadino();
+  const isEn = lang === 'en';
+  const meta = UTILITY_CARDS.find((c) => c.id === toolId) ?? UTILITY_CARDS[0];
+  const guide = UTILITY_GUIDES[meta.id];
+  const Icon = meta.icon;
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => navigateTo({ name: 'home' }, 'utilities')}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] text-xs sm:text-sm font-bold text-[#0F1E3D] dark:text-slate-100 hover:border-[#0F1E3D] cursor-pointer"
+        >
+          {isEn ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+          <span>{isEn ? 'All Office Utilities' : 'بازگشت به همه ابزارک‌ها'}</span>
+        </button>
+
+        <div className="flex flex-wrap gap-1.5">
+          {UTILITY_CARDS.filter((c) => c.id !== toolId).map((other) => (
+            <button
+              key={other.id}
+              type="button"
+              onClick={() => navigateTo({ name: 'tool', toolId: other.id })}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-[#131A29] text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-[#0F1E3D] cursor-pointer"
+            >
+              {isEn ? other.titleEn : other.titleFa.split(' (')[0]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="liquid-glass-card rounded-3xl border border-slate-200 dark:border-[#1E3A6E] p-5 sm:p-8 space-y-6">
+        <div className="flex items-center gap-3.5 pb-4 border-b border-slate-200 dark:border-slate-800">
+          <div
+            className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${meta.badgeStyle}`}
+          >
+            <Icon className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
+              {isEn ? meta.titleEn : meta.titleFa}
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+              {isEn ? meta.descEn : meta.descFa}
+            </p>
+          </div>
+        </div>
+
+        <div>{renderUtilityComponent(meta.id)}</div>
+      </div>
+
+      {guide && (
+        <div className="liquid-glass-card rounded-3xl border border-slate-200 dark:border-slate-800 p-5 sm:p-8 space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="space-y-2">
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                {isEn ? 'How to Use This Tool' : 'راهنمای گام‌به‌گام استفاده'}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-7">
+                {isEn ? guide.howToEn : guide.howToFa}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-slate-50/90 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800 p-4 space-y-1.5">
+              <h3 className="text-xs sm:text-sm font-extrabold text-[#0F1E3D] dark:text-blue-200">
+                {isEn ? guide.formulaTitleEn : guide.formulaTitleFa}
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                {isEn ? guide.formulaBodyEn : guide.formulaBodyFa}
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
+            <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+              {isEn ? 'Important Legal Notes' : 'نکات حقوقی و اجرایی مهم'}
+            </h3>
+            <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 list-disc list-inside">
+              {(isEn ? guide.tipsEn : guide.tipsFa).map((tip, i) => (
+                <li key={i}>{tip}</li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="pt-2 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => navigateTo({ name: 'blog', slug: guide.linkedBlogSlug })}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] text-xs font-bold text-[#0F1E3D] dark:text-blue-200 hover:border-[#0F1E3D] flex items-center gap-2 cursor-pointer"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>{isEn ? 'Read Full Legal Guide' : 'مطالعه مقاله کامل آموزشی'}</span>
+            </button>
+
+            {guide.linkedTemplateId && (
+              <button
+                type="button"
+                onClick={() => openTemplateInStudio(guide.linkedTemplateId!)}
+                className="px-4 py-2.5 rounded-xl bg-[#0F1E3D] text-white text-xs font-bold hover:bg-[#162C5A] flex items-center gap-2 cursor-pointer"
+              >
+                <FileText className="w-4 h-4" />
+                <span>{isEn ? 'Draft Contract in Studio' : 'تنظیم قرارداد مرتبط در استودیو'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const UtilitiesGrid: React.FC = () => {
-  const { lang } = useSanadino();
+  const { lang, navigateTo } = useSanadino();
+  const isEn = lang === 'en';
   const [activeToolId, setActiveToolId] = useState<UtilityToolId | null>(null);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
 
@@ -111,25 +277,6 @@ export const UtilitiesGrid: React.FC = () => {
     }, 60);
   };
 
-  const renderActiveTool = () => {
-    switch (activeToolId) {
-      case 'receipt':
-        return <QuickReceiptTool />;
-      case 'invoice':
-        return <QuickInvoiceTool />;
-      case 'words':
-        return <NumberWordsTool />;
-      case 'realestate':
-        return <RealEstateTool />;
-      case 'loan':
-        return <LoanCalculatorTool />;
-      case 'salary':
-        return <SalaryCalculatorTool />;
-      default:
-        return null;
-    }
-  };
-
   return (
     <section
       id="utilities"
@@ -138,19 +285,19 @@ export const UtilitiesGrid: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
         <div className="max-w-3xl">
           <p className="text-xs font-semibold text-[#0F1E3D] dark:text-blue-300 mb-1">
-            {lang === 'en'
+            {isEn
               ? 'DeskoPlus Free Utilities · No Sign-In Required'
               : 'ابزارک‌های جمع‌شونده دسکو پلاس · رایگان و بدون نیاز به ورود'}
           </p>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
-            {lang === 'en'
-              ? 'Essential Office & Financial Calculators'
-              : 'ابزارک‌های کاربردی و محاسبه‌گرهای هوشمند'}
+            {isEn
+              ? 'Essential Office, Mahriyeh & Financial Calculators'
+              : 'ابزارک‌های کاربردی، مهریه و محاسبه‌گرهای هوشمند'}
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5">
-            {lang === 'en'
-              ? 'Select any tool card below to launch it cleanly in the focused workspace panel.'
-              : 'روی هر یک از کارت‌های زیر بزنید تا ابزار مربوطه در فضای کاری بالای شبکه باز شود.'}
+            {isEn
+              ? 'Click any card to open it inline or switch to its dedicated SEO-ready page (#tool/...).'
+              : 'روی هر یک از کارت‌های زیر بزنید تا ابزار مربوطه در فضای کاری باز شود یا در صفحه اختصاصی خودش استفاده کنید.'}
           </p>
         </div>
 
@@ -161,7 +308,7 @@ export const UtilitiesGrid: React.FC = () => {
             data-testid="active-utility-workspace"
             className="liquid-glass-card rounded-3xl border-2 border-[#0F1E3D]/25 dark:border-blue-400/35 p-4 sm:p-6 space-y-4"
           >
-            <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200/75 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200/75 dark:border-slate-800">
               <div className="flex items-center gap-3 min-w-0">
                 <div
                   className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${activeMeta.badgeStyle}`}
@@ -170,26 +317,37 @@ export const UtilitiesGrid: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                    {lang === 'en' ? activeMeta.titleEn : activeMeta.titleFa}
+                    {isEn ? activeMeta.titleEn : activeMeta.titleFa}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                    {lang === 'en' ? activeMeta.descEn : activeMeta.descFa}
+                    {isEn ? activeMeta.descEn : activeMeta.descFa}
                   </p>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setActiveToolId(null)}
-                aria-label={lang === 'en' ? 'Close utility' : 'بستن ابزارک'}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-[#0D1322] text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F1E3D] flex items-center gap-1.5 shrink-0 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-                <span>{lang === 'en' ? 'Close' : 'بستن ابزارک'}</span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => navigateTo({ name: 'tool', toolId: activeMeta.id })}
+                  className="px-3 py-1.5 rounded-xl border border-[#0F1E3D]/25 dark:border-blue-400/40 bg-white/90 dark:bg-[#0D1322] text-xs font-bold text-[#0F1E3D] dark:text-blue-200 hover:border-[#0F1E3D] flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Dedicated Page' : 'صفحه اختصاصی ابزارک'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveToolId(null)}
+                  aria-label={isEn ? 'Close utility' : 'بستن ابزارک'}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-[#0D1322] text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F1E3D] flex items-center gap-1.5 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Close' : 'بستن'}</span>
+                </button>
+              </div>
             </div>
 
-            <div>{renderActiveTool()}</div>
+            <div>{renderUtilityComponent(activeToolId)}</div>
           </div>
         )}
 
@@ -222,10 +380,10 @@ export const UtilitiesGrid: React.FC = () => {
 
                   <div className="min-w-0">
                     <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                      {lang === 'en' ? card.titleEn : card.titleFa}
+                      {isEn ? card.titleEn : card.titleFa}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
-                      {lang === 'en' ? card.descEn : card.descFa}
+                      {isEn ? card.descEn : card.descFa}
                     </p>
                   </div>
                 </div>

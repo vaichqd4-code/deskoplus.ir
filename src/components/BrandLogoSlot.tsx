@@ -11,12 +11,12 @@ export const BrandLogoSlot: React.FC<BrandLogoSlotProps> = ({ size = 'md' }) => 
 
   const sizeClass =
     size === 'xs'
-      ? 'w-7 h-7 rounded-lg p-0.5'
+      ? 'w-7 h-7 p-0.5'
       : size === 'sm'
-        ? 'w-9 h-9 rounded-xl p-1'
+        ? 'w-9 h-9 p-0.5'
         : size === 'lg'
-          ? 'w-12 h-12 rounded-2xl p-1.5'
-          : 'w-10 h-10 rounded-xl p-1';
+          ? 'w-12 h-12 p-1'
+          : 'w-10 h-10 p-0.5';
 
   const logoSrc = settings.logoDataUrl || DESKOPLUS_LOGO_URL;
   const brandLabel =
@@ -24,13 +24,13 @@ export const BrandLogoSlot: React.FC<BrandLogoSlotProps> = ({ size = 'md' }) => 
 
   return (
     <span
-      className={`${sizeClass} inline-flex items-center justify-center bg-white/95 border border-slate-200/90 dark:border-white/25 shadow-xs shrink-0 overflow-hidden`}
+      className={`${sizeClass} rounded-full inline-flex items-center justify-center bg-white border border-slate-200/90 dark:border-white/30 shadow-xs shrink-0 overflow-hidden`}
     >
       <img
         src={logoSrc}
         alt={lang === 'en' ? `${brandLabel} Logo` : `لوگوی ${brandLabel}`}
         referrerPolicy="no-referrer"
-        className="w-full h-full object-contain rounded-lg"
+        className="w-full h-full object-cover rounded-full"
       />
     </span>
   );

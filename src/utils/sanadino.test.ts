@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import zlib from 'node:zlib';
-import { Packer } from 'docx';
+import JSZip from 'jszip';
 import {
   numberToPersianWords,
   numberToEnglishWords,
@@ -14,15 +13,23 @@ import {
   convertDepositAndRent,
   calculateLoanAndPenalty,
   calculateSalaryAndBenefits,
+  calculateMahriyeh,
   calculateInvoiceTotals,
 } from './calculators';
+import {
+  encodeRemoteSignPayload,
+  decodeRemoteSignPayload,
+  encodeSignatureReturnToken,
+  decodeSignatureReturnToken,
+} from './remoteSign';
 import {
   getEffectivePaperDimensionsMm,
   getLogicalPaperSizePx,
   mmToTwips,
 } from './paperSizes';
 import {
-  buildContractDocxDocument,
+  buildContractDocxArchive,
+  escapeXml,
   makeSafeAsciiFilename,
   sanitizeXmlText,
 } from './exporters';
@@ -135,37 +142,6 @@ test('invoice totals compute discounts and VAT in order', () => {
   assert.equal(totals.grandTotal, 12_100_000);
 });
 
-function extractZipFiles(buf: Buffer): Record<string, string> {
-  const out: Record<string, string> = {};
-  let offset = 0;
-  while (offset + 30 <= buf.length) {
-    if (buf.readUInt32LE(offset) !== 0x04034b50) break;
-    const flags = buf.readUInt16LE(offset + 6);
-    const compression = buf.readUInt16LE(offset + 8);
-    let compSize = buf.readUInt32LE(offset + 18);
-    const nameLen = buf.readUInt16LE(offset + 26);
-    const extraLen = buf.readUInt16LE(offset + 28);
-    const name = buf.subarray(offset + 30, offset + 30 + nameLen).toString('utf8');
-    const dataStart = offset + 30 + nameLen + extraLen;
-
-    if ((flags & 0x08) !== 0 && compSize === 0) {
-      let scan = dataStart;
-      while (scan + 4 <= buf.length && buf.readUInt32LE(scan) !== 0x08074b50) {
-        scan += 1;
-      }
-      compSize = scan - dataStart;
-      offset = scan + 16;
-    } else {
-      offset = dataStart + compSize;
-    }
-
-    const raw = buf.subarray(dataStart, dataStart + compSize);
-    const content = compression === 8 ? zlib.inflateRawSync(raw) : raw;
-    out[name] = content.toString('utf8');
-  }
-  return out;
-}
-
 test('paperSizes supports A4, A3, A5, Letter, and Custom mm/cm orientation swap', () => {
   const a4p = getEffectivePaperDimensionsMm('A4', 'portrait');
   assert.deepEqual(a4p, { widthMm: 210, heightMm: 297 });
@@ -185,13 +161,21 @@ test('paperSizes supports A4, A3, A5, Letter, and Custom mm/cm orientation swap'
   assert.ok(mmToTwips(210) > 11900 && mmToTwips(210) < 11910);
 });
 
-test('OOXML DOCX export generates valid Word XML for RTL Persian and LTR English', async () => {
+test('ECMA-376 JSZip DOCX builder generates valid Word 2016+ archive with zero folder entries and floating DrawingML', async () => {
   assert.equal(sanitizeXmlText('سلام\u0000\u0007دنیا'), 'سلامدنیا');
-  assert.equal(makeSafeAsciiFilename('deskoplus-DSK-1405-۱۲۳۴۵.docx', '.docx'), 'deskoplus-DSK-1405-12345.docx');
+  assert.equal(escapeXml('A & B <C> "D"'), 'A &amp; B &lt;C&gt; &quot;D&quot;');
+  assert.equal(
+    makeSafeAsciiFilename('deskoplus-DSK-1405-۱۲۳۴۵.docx', '.docx'),
+    'deskoplus-DSK-1405-12345.docx'
+  );
 
-  // 1. RTL Persian + Landscape
-  const rtlDoc = buildContractDocxDocument({
-    title: 'قرارداد همکاری\u0000 رسمی دسکو پلاس',
+  // Valid 1x1 PNG (67 bytes, valid magic + IHDR) to test embedded movable DrawingML layer vs invalid truncated stub
+  const valid1x1PngDataUrl =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+  // 1. RTL Persian + Landscape + Gallery Image + Truncated invalid sig omitted cleanly
+  const rtlZip = buildContractDocxArchive({
+    title: 'قرارداد همکاری\u0000 رسمی دسکو پلاس & شرکا',
     trackingCode: 'DSK-1405-۱۲۳۴۵',
     dateLabel: '۱۴۰۵/۰۱/۲۵',
     tags: ['نسخه اصلی', 'قرارداد رسمی'],
@@ -207,32 +191,80 @@ test('OOXML DOCX export generates valid Word XML for RTL Persian and LTR English
     paperSize: 'Custom',
     orientation: 'landscape',
     customPaper: { width: 20, height: 28, unit: 'cm' },
+    showStampBadge: true,
+    signaturesEnabled: true,
+    party1SigUrl: 'data:image/png;base64,iVBORw0KGgo=', // truncated invalid PNG must be safely skipped
+    galleryImages: [{ dataUrl: valid1x1PngDataUrl, label: 'Custom Seal', widthPx: 120, x: 25 }],
+    mobileVerifiedParty1: '09121112233',
   });
 
-  const rtlBuf = await Packer.toBuffer(rtlDoc);
-  assert.ok(rtlBuf.byteLength > 2000);
+  const rtlBuf = await rtlZip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  assert.ok(rtlBuf.byteLength > 1500);
   assert.equal(rtlBuf[0], 0x50);
   assert.equal(rtlBuf[1], 0x4b);
 
-  const rtlEntries = extractZipFiles(rtlBuf);
-  assert.ok(rtlEntries['[Content_Types].xml'], 'missing [Content_Types].xml');
-  assert.ok(rtlEntries['_rels/.rels'], 'missing _rels/.rels');
-  assert.ok(rtlEntries['word/document.xml'], 'missing word/document.xml');
+  const loadedRtl = await JSZip.loadAsync(rtlBuf);
 
-  const rtlXml = rtlEntries['word/document.xml'];
+  // Critical Word 2016 check: zero explicit folder entries inside zip
+  for (const [key, entry] of Object.entries(loadedRtl.files)) {
+    assert.ok(!entry.dir && !key.endsWith('/'), `unexpected ZIP directory entry: ${key}`);
+  }
+
+  const requiredParts = [
+    '[Content_Types].xml',
+    '_rels/.rels',
+    'word/_rels/document.xml.rels',
+    'word/styles.xml',
+    'word/settings.xml',
+    'word/fontTable.xml',
+    'docProps/core.xml',
+    'docProps/app.xml',
+    'word/document.xml',
+    'word/media/image1.png',
+  ];
+  for (const part of requiredParts) {
+    assert.ok(loadedRtl.file(part), `missing required OOXML archive file: ${part}`);
+  }
+  assert.equal(loadedRtl.file('word/media/image2.png'), null, 'corrupt stub PNG must not be written');
+
+  const contentTypesXml = await loadedRtl.file('[Content_Types].xml')!.async('string');
+  assert.ok(contentTypesXml.includes('/word/document.xml'));
+  assert.ok(contentTypesXml.includes('/word/settings.xml'));
+  assert.ok(contentTypesXml.includes('/word/fontTable.xml'));
+  assert.ok(contentTypesXml.includes('Extension="png"'));
+
+  const settingsXml = await loadedRtl.file('word/settings.xml')!.async('string');
+  assert.ok(settingsXml.includes('compatibilityMode') && settingsXml.includes('w:val="15"'));
+
+  const docRelsXml = await loadedRtl.file('word/_rels/document.xml.rels')!.async('string');
+  assert.ok(docRelsXml.includes('Target="styles.xml"'));
+  assert.ok(docRelsXml.includes('Target="settings.xml"'));
+  assert.ok(docRelsXml.includes('Target="media/image1.png"'));
+
+  const stylesXml = await loadedRtl.file('word/styles.xml')!.async('string');
+  assert.ok(stylesXml.includes('Vazirmatn'));
+  assert.ok(stylesXml.includes('Tahoma'));
+
+  const rtlXml = await loadedRtl.file('word/document.xml')!.async('string');
   assert.ok(!/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(rtlXml), 'illegal XML control char');
+  assert.ok(rtlXml.includes('&amp; شرکا'), 'XML entities must be escaped');
+  assert.ok(rtlXml.includes('<wp:anchor'), 'valid gallery seal must emit independent movable anchor');
+  assert.ok(rtlXml.includes('r:embed="rIdImg1"'), 'missing DrawingML rIdImg1 link');
+  assert.ok(rtlXml.includes('09121112233'), 'missing mobile verification line');
   assert.ok(rtlXml.includes('<w:bidi/>'), 'missing RTL bidirectional marker');
+  assert.ok(rtlXml.includes('<w:rtl/>'), 'missing RTL run marker');
+  assert.ok(rtlXml.includes('<w:bidiVisual/>'), 'missing RTL table bidiVisual marker');
   assert.ok(rtlXml.includes('w:orient="landscape"'), 'missing landscape orientation');
-  assert.ok(rtlXml.includes('w:tblLayout w:type="fixed"'), 'missing fixed table layout');
+  assert.ok(rtlXml.includes('<w:tblLayout w:type="fixed"/>'), 'missing fixed table layout');
   assert.ok(rtlXml.includes('deskoplus.ir'), 'missing DeskoPlus domain');
-  // Verify true landscape pgSz (width > height) after docx swap fix
+
   const pgSzMatch = rtlXml.match(/<w:pgSz w:w="(\d+)" w:h="(\d+)"/);
   assert.ok(pgSzMatch, 'missing pgSz element');
   assert.ok(Number(pgSzMatch[1]) > Number(pgSzMatch[2]), 'landscape pgSz width must exceed height');
   assert.ok(/<\/w:tbl><w:p>.*?<\/w:p><w:sectPr>/.test(rtlXml), 'missing trailing paragraph after table');
 
-  // 2. LTR English + Portrait A4
-  const ltrDoc = buildContractDocxDocument({
+  // 2. LTR English + Portrait A4 (verify exact 9360 / 4680 / 4680 grid alignment)
+  const ltrZip = buildContractDocxArchive({
     title: 'Web Design & Freelance Services Contract',
     trackingCode: 'DSK-2026-54321',
     dateLabel: '2026/04/14',
@@ -250,12 +282,16 @@ test('OOXML DOCX export generates valid Word XML for RTL Persian and LTR English
     orientation: 'portrait',
   });
 
-  const ltrBuf = await Packer.toBuffer(ltrDoc);
+  const ltrBuf = await ltrZip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
   assert.equal(ltrBuf[0], 0x50);
   assert.equal(ltrBuf[1], 0x4b);
-  const ltrEntries = extractZipFiles(ltrBuf);
-  const ltrXml = ltrEntries['word/document.xml'];
+  const loadedLtr = await JSZip.loadAsync(ltrBuf);
+  const ltrXml = await loadedLtr.file('word/document.xml')!.async('string');
   assert.ok(!ltrXml.includes('<w:bidi/>'), 'LTR English document should not emit RTL bidi markers');
+  assert.ok(!ltrXml.includes('<w:rtl/>'), 'LTR English document should not emit RTL run markers');
+  assert.ok(ltrXml.includes('<w:tblW w:w="9360" w:type="dxa"/>'), 'expected 9360 dxa table width on A4');
+  assert.ok(ltrXml.includes('<w:gridCol w:w="4680"/><w:gridCol w:w="4680"/>'), 'expected exact 4680 signature/party grid');
+  assert.ok(ltrXml.includes('<w:tcW w:w="4680" w:type="dxa"/>'), 'expected matching 4680 cell width');
   assert.ok(ltrXml.includes('DeskoPlus Smart Document Studio'), 'missing English DeskoPlus footer');
 });
 
@@ -281,3 +317,57 @@ test('all default templates, blog posts, and plans localize cleanly to English',
     assert.ok(!/[\u0600-\u06FF]/.test(enPlan.name), `Unlocalized plan: ${plan.id}`);
   }
 });
+
+test('calculateMahriyeh accurately indexes cash via Central Bank CPI and computes gold coin value', () => {
+  const res = calculateMahriyeh({
+    marriageYear: 1375,
+    targetYear: 1405,
+    cashAmountToman: 5_000_000,
+    coinCount: 14,
+    coinUnitPriceToman: 65_000_000,
+  });
+  assert.equal(res.marriageYearIndex, 1.108);
+  assert.equal(res.targetYearIndex, 456.9);
+  assert.equal(res.goldCoinsTotalToman, 910_000_000);
+  const expectedCash = Math.round(5_000_000 * (456.9 / 1.108));
+  assert.equal(res.indexedCashToman, expectedCash);
+  assert.equal(res.combinedTotalToman, expectedCash + 910_000_000);
+  assert.equal(res.combinedTotalRial, (expectedCash + 910_000_000) * 10);
+});
+
+test('remoteSign payload and signature return tokens roundtrip Persian Unicode cleanly', () => {
+  const encoded = encodeRemoteSignPayload({
+    trackingCode: 'DSK-1405-9911',
+    title: 'قرارداد اجاره مسکونی',
+    dateLabel: '۱۴۰۵/۰۲/۱۰',
+    partyOneRole: 'موجر',
+    partyOneName: 'سارا رضایی',
+    partyTwoRole: 'مستاجر',
+    partyTwoName: 'محمد کریمی',
+    summaryClauses: ['ماده ۱: موضوع اجاره یک واحد مسکونی است.'],
+    createdAt: '۱۴۰۵/۰۲/۱۰',
+  });
+  const decoded = decodeRemoteSignPayload(encoded);
+  assert.ok(decoded);
+  assert.equal(decoded?.trackingCode, 'DSK-1405-9911');
+  assert.equal(decoded?.partyTwoName, 'محمد کریمی');
+
+  const sigToken = encodeSignatureReturnToken('DSK-1405-9911', 'data:image/png;base64,iVBORw0KGgo=');
+  const decodedSig = decodeSignatureReturnToken(sigToken);
+  assert.deepEqual(decodedSig, {
+    trackingCode: 'DSK-1405-9911',
+    party2Sig: 'data:image/png;base64,iVBORw0KGgo=',
+  });
+
+  const sigTokenWithMobile = encodeSignatureReturnToken(
+    'DSK-1405-9911',
+    'data:image/png;base64,iVBORw0KGgo=',
+    '09123456789'
+  );
+  assert.deepEqual(decodeSignatureReturnToken(sigTokenWithMobile), {
+    trackingCode: 'DSK-1405-9911',
+    party2Sig: 'data:image/png;base64,iVBORw0KGgo=',
+    party2Mobile: '09123456789',
+  });
+});
+

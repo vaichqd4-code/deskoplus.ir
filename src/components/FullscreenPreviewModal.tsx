@@ -4,8 +4,12 @@ import { useSanadino } from '../context/SanadinoContext';
 import {
   ContractTemplate,
   CustomPaperDimensions,
+  ImageStampLayer,
+  LetterheadStyle,
   PaperOrientation,
   PaperSize,
+  SheetPos,
+  StampLayer,
 } from '../types/sanadino';
 import { formatLocaleDigits } from '../utils/numberToPersianWords';
 import { formatPaperSizeLabel } from '../utils/paperSizes';
@@ -29,13 +33,24 @@ interface FullscreenPreviewModalProps {
   clauses: string[];
   party1Sig?: string;
   party2Sig?: string;
+  party1SigLabel?: string;
+  party2SigLabel?: string;
+  mobileVerifiedParty1?: string;
+  mobileVerifiedParty2?: string;
+  signaturesEnabled?: boolean;
+  letterheadStyle?: LetterheadStyle;
   paperSize: PaperSize;
   orientation: PaperOrientation;
   customPaper: CustomPaperDimensions;
   unlocked: boolean;
   grayscale?: boolean;
   showStampBadge: boolean;
-  stampPos: { x: number; y: number };
+  stampPos: SheetPos;
+  tagsPos?: SheetPos;
+  customStampText?: string;
+  customStampPos?: SheetPos;
+  stampLayers?: StampLayer[];
+  imageStamps?: ImageStampLayer[];
 }
 
 export const FullscreenPreviewModal: React.FC<FullscreenPreviewModalProps> = ({
@@ -55,6 +70,12 @@ export const FullscreenPreviewModal: React.FC<FullscreenPreviewModalProps> = ({
   clauses,
   party1Sig,
   party2Sig,
+  party1SigLabel,
+  party2SigLabel,
+  mobileVerifiedParty1,
+  mobileVerifiedParty2,
+  signaturesEnabled = false,
+  letterheadStyle = 'classic',
   paperSize,
   orientation,
   customPaper,
@@ -62,6 +83,11 @@ export const FullscreenPreviewModal: React.FC<FullscreenPreviewModalProps> = ({
   grayscale = false,
   showStampBadge,
   stampPos,
+  tagsPos,
+  customStampText,
+  customStampPos,
+  stampLayers = [],
+  imageStamps = [],
 }) => {
   const { lang } = useSanadino();
   const isEn = lang === 'en';
@@ -170,6 +196,12 @@ export const FullscreenPreviewModal: React.FC<FullscreenPreviewModalProps> = ({
               clauses={clauses}
               party1Sig={party1Sig}
               party2Sig={party2Sig}
+              party1SigLabel={party1SigLabel}
+              party2SigLabel={party2SigLabel}
+              mobileVerifiedParty1={mobileVerifiedParty1}
+              mobileVerifiedParty2={mobileVerifiedParty2}
+              signaturesEnabled={signaturesEnabled}
+              letterheadStyle={letterheadStyle}
               paperSize={paperSize}
               orientation={orientation}
               customPaper={customPaper}
@@ -178,6 +210,11 @@ export const FullscreenPreviewModal: React.FC<FullscreenPreviewModalProps> = ({
               grayscale={grayscale}
               showStampBadge={showStampBadge}
               stampPos={stampPos}
+              tagsPos={tagsPos}
+              customStampText={customStampText}
+              customStampPos={customStampPos}
+              stampLayers={stampLayers}
+              imageStamps={imageStamps}
             />
           </ScaledPaperFrame>
         </div>

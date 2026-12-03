@@ -1,11 +1,12 @@
 import React from 'react';
-import { Check, Crown, FileText, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, FileText, Sparkles } from 'lucide-react';
 import { handleSheenMouseMove, useSanadino } from '../context/SanadinoContext';
 import { localizePlan } from '../data/translations';
 import { formatNumberWithCommas } from '../utils/numberToPersianWords';
+import { CrownBadge } from './CrownBadge';
 
 export const PricingSection: React.FC = () => {
-  const { lang, plans, setCheckoutTarget, user } = useSanadino();
+  const { lang, plans, navigateTo, user } = useSanadino();
   const isEn = lang === 'en';
 
   return (
@@ -25,8 +26,8 @@ export const PricingSection: React.FC = () => {
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5">
             {isEn
-              ? 'Every financial calculator and receipt/invoice utility is 100% free. Upgrade to Pro/Ultra for unlimited watermark-free exports or unlock single documents on demand.'
-              : 'تمامی ابزارک‌های محاسباتی رایگان هستند. برای خروجی بدون واترمارک اسناد می‌توانید اشتراک پرو/اولترا تهیه کنید یا فقط هزینه همان یک سند را بپردازید.'}
+              ? 'All office utilities are free. Open Pro or Ultra for complete comparison, FAQ, and unlimited watermark-free exports.'
+              : 'تمامی ابزارک‌های محاسباتی رایگان هستند. با کلیک روی هر اشتراک جزئیات کامل، مقایسه و سوالات متداول را ببینید یا سند تکی تنظیم کنید.'}
           </p>
         </div>
 
@@ -34,26 +35,34 @@ export const PricingSection: React.FC = () => {
           {plans.map((rawPlan) => {
             const plan = localizePlan(rawPlan, lang);
             const isActiveUserPlan = user?.plan === plan.id;
-            return (
+            const isPro = plan.id === 'pro';
+            const isUltra = plan.id === 'ultra';
+
+            const cardInner = (
               <div
-                key={plan.id}
                 onMouseMove={handleSheenMouseMove}
-                className={`sheen-card lg:col-span-4 rounded-3xl p-6 flex flex-col justify-between gap-6 text-slate-900 dark:text-white ${
-                  plan.recommended
-                    ? 'bg-white dark:bg-[#131A29] border-2 border-[#0F1E3D] dark:border-blue-400 shadow-lg'
-                    : 'liquid-glass-card'
+                className={`sheen-card h-full rounded-[1.45rem] p-6 flex flex-col justify-between gap-6 text-slate-900 dark:text-white ${
+                  isPro
+                    ? 'pricing-card-pro'
+                    : isUltra
+                      ? 'bg-white/95 dark:bg-[#0D1322]/95'
+                      : 'liquid-glass-card'
                 }`}
               >
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-semibold text-[#0F1E3D] dark:text-blue-300 mb-1">
+                      <p
+                        className={`text-xs font-bold mb-1 ${
+                          isUltra
+                            ? 'bg-gradient-to-r from-amber-500 via-fuchsia-600 to-cyan-600 bg-clip-text text-transparent'
+                            : 'text-sky-700 dark:text-sky-300'
+                        }`}
+                      >
                         {plan.durationLabel} · {plan.badgeText}
                       </p>
-                      <h3 className="text-xl font-extrabold flex items-center gap-2">
-                        {plan.id === 'ultra' && (
-                          <Crown className="w-5 h-5 text-[#0F1E3D] dark:text-blue-300" />
-                        )}
+                      <h3 className="text-xl font-extrabold flex items-center gap-2.5">
+                        <CrownBadge plan={isUltra ? 'ultra' : 'pro'} size="lg" variant="icon" />
                         <span>{plan.name}</span>
                       </h3>
                     </div>
@@ -63,7 +72,7 @@ export const PricingSection: React.FC = () => {
                     {plan.subtitle}
                   </p>
 
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800">
                     <div className="flex items-baseline gap-2 tabular-nums">
                       <span className="text-2xl sm:text-3xl font-extrabold text-[#0F1E3D] dark:text-white">
                         {formatNumberWithCommas(plan.priceToman, !isEn)}
@@ -83,7 +92,13 @@ export const PricingSection: React.FC = () => {
                   <ul className="space-y-2.5 text-xs sm:text-[13px] text-slate-700 dark:text-slate-200">
                     {plan.features.map((feat, idx) => (
                       <li key={idx} className="flex items-start gap-2">
-                        <Check className="w-4 h-4 shrink-0 mt-0.5 text-[#0F1E3D] dark:text-blue-300" />
+                        <Check
+                          className={`w-4 h-4 shrink-0 mt-0.5 ${
+                            isUltra
+                              ? 'text-fuchsia-600 dark:text-amber-300'
+                              : 'text-sky-600 dark:text-sky-300'
+                          }`}
+                        />
                         <span>{feat}</span>
                       </li>
                     ))}
@@ -92,36 +107,55 @@ export const PricingSection: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() =>
-                    setCheckoutTarget({
-                      type: plan.id,
-                      id: plan.id,
-                      title: `${plan.name} (${plan.durationLabel})`,
-                      priceToman: plan.priceToman,
-                    })
-                  }
-                  className={`w-full py-3 px-4 rounded-xl text-sm font-bold transition-colors cursor-pointer ${
-                    plan.recommended
+                  onClick={() => navigateTo({ name: 'plan', planId: plan.id })}
+                  data-testid={`plan-btn-${plan.id}`}
+                  className={`w-full py-3 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                    isPro || isUltra
                       ? 'btn-navy-tactile text-white'
-                      : 'border border-[#0F1E3D]/30 dark:border-blue-400/40 bg-[#F8FAFC] dark:bg-[#0E1525] text-[#0F1E3D] dark:text-white hover:border-[#0F1E3D]'
+                      : 'border border-[#0F1E3D]/30 dark:border-blue-400/40 bg-[#F8FAFC] dark:bg-[#0E1525] text-[#0F1E3D] dark:text-white'
                   }`}
                 >
-                  {isActiveUserPlan
-                    ? isEn
-                      ? 'Your Current Plan is Active'
-                      : 'اشتراک فعلی شما فعال است'
-                    : isEn
-                      ? `Activate ${plan.name}`
-                      : `انتخاب و فعال‌سازی ${plan.name}`}
+                  <span>
+                    {isActiveUserPlan
+                      ? isEn
+                        ? 'Active Plan · View Details'
+                        : 'اشتراک فعال · مشاهده جزئیات'
+                      : isEn
+                        ? `View ${plan.name} Details`
+                        : `مشاهده جزئیات و خرید ${plan.name}`}
+                  </span>
+                  {isEn ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
                 </button>
+              </div>
+            );
+
+            if (isUltra) {
+              return (
+                <div key={plan.id} className="lg:col-span-4 pricing-card-ultra-wrap">
+                  {cardInner}
+                </div>
+              );
+            }
+
+            if (isPro) {
+              return (
+                <div key={plan.id} className="lg:col-span-4 pricing-card-pro-wrap">
+                  {cardInner}
+                </div>
+              );
+            }
+
+            return (
+              <div key={plan.id} className="lg:col-span-4">
+                {cardInner}
               </div>
             );
           })}
 
-          {/* Single-Document Purchase Card */}
+          {/* Single-Document Purchase Card with Smart Pro Upsell Note */}
           <div
             onMouseMove={handleSheenMouseMove}
-            className="sheen-card lg:col-span-4 rounded-3xl p-6 liquid-glass-card flex flex-col justify-between gap-6"
+            className="sheen-card lg:col-span-4 rounded-3xl p-6 liquid-glass-card border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between gap-6"
           >
             <div className="space-y-4">
               <div>
@@ -129,15 +163,17 @@ export const PricingSection: React.FC = () => {
                   {isEn ? 'Pay Per Document' : 'بدون نیاز به اشتراک ماهانه'}
                 </p>
                 <h3 className="text-xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-[#0F1E3D] dark:text-blue-300" />
+                  <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-300">
+                    <FileText className="w-5 h-5" />
+                  </span>
                   <span>{isEn ? 'Single Document Unlock' : 'خرید تکی هر سند'}</span>
                 </h3>
               </div>
 
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                 {isEn
-                  ? 'Need just a single lease or sale agreement? Draft, customize, and preview your document for free—pay once only when downloading the final clean export.'
-                  : 'اگر فقط به یک قرارداد خاص (مثلاً یک اجاره‌نامه یا مبایعه‌نامه خودرو) نیاز دارید، تمام سند را به صورت رایگان تنظیم و پیش‌نمایش کنید و تنها هنگام دانلود فایل نهایی مبلغ تکی را بپردازید.'}
+                  ? 'Need just one lease or sale agreement? Draft and preview for free—unlock only when exporting clean files.'
+                  : 'اگر فقط به یک قرارداد خاص نیاز دارید، تمام سند را رایگان تنظیم و پیش‌نمایش کنید و تنها هنگام دانلود بدون واترمارک هزینه تکی بپردازید.'}
               </p>
 
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -146,14 +182,14 @@ export const PricingSection: React.FC = () => {
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {isEn
-                    ? 'Depends on specialized template · Basic admin docs free'
-                    : 'بسته به نوع قرارداد تخصصی · اسناد اداری پایه رایگان'}
+                    ? 'Pro 3-Month saves 70%+ if you create 4+ documents'
+                    : 'اگر بیش از ۴ سند نیاز دارید، پلن پرو ۳ ماهه ۷۰٪ به‌صرفه‌تر است'}
                 </p>
               </div>
 
               <ul className="space-y-2.5 text-xs sm:text-[13px] text-slate-700 dark:text-slate-200">
                 <li className="flex items-start gap-2">
-                  <Sparkles className="w-4 h-4 text-[#0F1E3D] dark:text-blue-400 shrink-0 mt-0.5" />
+                  <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0 mt-0.5" />
                   <span>
                     {isEn
                       ? 'Full live document preview before payment'
@@ -161,18 +197,18 @@ export const PricingSection: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[#0F1E3D] dark:text-blue-400 shrink-0 mt-0.5" />
+                  <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0 mt-0.5" />
                   <span>
                     {isEn
-                      ? 'Includes high-res PNG, A4/A3 PDF & standard Word (.docx)'
+                      ? 'Includes high-res PNG, PDF & standard Word (.docx)'
                       : 'دریافت همزمان تصویر گالری، PDF استاندارد و فایل Word'}
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[#0F1E3D] dark:text-blue-400 shrink-0 mt-0.5" />
+                  <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0 mt-0.5" />
                   <span>
                     {isEn
-                      ? 'Active 20% discount promo code: DESKO20'
+                      ? '20% Discount Promo Code: DESKO20'
                       : 'کد تخفیف فعال در پیش‌نمایش: DESKO20'}
                   </span>
                 </li>
@@ -181,6 +217,10 @@ export const PricingSection: React.FC = () => {
 
             <a
               href="#studio"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo({ name: 'home' }, 'studio');
+              }}
               className="w-full py-3 px-4 rounded-xl text-sm font-bold text-center border border-[#0F1E3D]/30 dark:border-blue-400/40 bg-[#F8FAFC] dark:bg-[#0E1525] text-[#0F1E3D] dark:text-white hover:border-[#0F1E3D] transition-colors"
             >
               {isEn ? 'Draft a Contract for Free' : 'انتخاب قرارداد و تنظیم رایگان'}
