@@ -117,6 +117,38 @@ export async function downloadElementAsPng(
   return dataUrl;
 }
 
+export async function downloadElementAsJpg(
+  element: HTMLElement,
+  filename: string,
+  grayscale = false
+): Promise<string> {
+  const pngDataUrl = await renderElementToPngDataUrl(element, grayscale);
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('JPG conversion error'));
+    el.src = pngDataUrl;
+  });
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth || img.width;
+  canvas.height = img.naturalHeight || img.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return pngDataUrl;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0);
+  const jpgDataUrl = canvas.toDataURL('image/jpeg', 0.95);
+
+  const link = document.createElement('a');
+  link.download = makeSafeAsciiFilename(filename, '.jpg');
+  link.href = jpgDataUrl;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  return jpgDataUrl;
+}
+
 export async function shareElementAsImage(
   element: HTMLElement,
   title: string,
@@ -798,29 +830,71 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
 
   const bodyBlocks: string[] = [];
 
-  // 0. Smart Top Header Callout (Legal Scales / Corporate / Freelance)
+  // 0. Smart Top Header Callout (8 Smart Header Presets)
   if (params.smartHeaderPreset && params.smartHeaderPreset !== 'none') {
-    const headerTitle =
-      params.smartHeaderPreset === 'legal_scales'
-        ? isRtl
-          ? 'بسمه تعالی · سند و قرارداد تنظیمی معتبر'
-          : 'In the Name of God · Formal Legal Contract'
-        : params.smartHeaderPreset === 'corporate'
-          ? isRtl
-            ? 'سند رسمی شرکتی و بازرگانی'
-            : 'CORPORATE & COMMERCIAL RECORD'
-          : isRtl
-            ? 'توافق‌نامه فریلنسری و خدمات آنلاین'
-            : 'FREELANCE & FINANCIAL AGREEMENT';
-    const headerFill =
-      params.smartHeaderPreset === 'corporate'
-        ? '0F1E3D'
-        : params.smartHeaderPreset === 'freelance_finance'
-          ? 'ECFDF5'
-          : 'F8FAFC';
-    const headerTextColor = params.smartHeaderPreset === 'corporate' ? 'FFFFFF' : '0F1E3D';
-    const headerBorder =
-      params.smartHeaderPreset === 'freelance_finance' ? '6EE7B7' : '0F1E3D';
+    const headerConfigMap: Record<
+      Exclude<SmartHeaderPreset, 'none'>,
+      { titleFa: string; titleEn: string; fill: string; text: string; border: string }
+    > = {
+      legal_scales: {
+        titleFa: 'بسمه تعالی · برگ تنظیم قرارداد و اسناد رسمی',
+        titleEn: 'In the Name of God · Formal Legal Agreement',
+        fill: 'F8FAFC',
+        text: '0F1E3D',
+        border: '0F1E3D',
+      },
+      corporate: {
+        titleFa: 'سند رسمی شرکتی و بازرگانی',
+        titleEn: 'CORPORATE & COMMERCIAL RECORD',
+        fill: '0F1E3D',
+        text: 'FFFFFF',
+        border: '0F1E3D',
+      },
+      freelance_finance: {
+        titleFa: 'توافق‌نامه فریلنسری و خدمات آنلاین',
+        titleEn: 'FREELANCE & FINANCIAL AGREEMENT',
+        fill: 'ECFDF5',
+        text: '065F46',
+        border: '6EE7B7',
+      },
+      notary_formal: {
+        titleFa: 'سند تشریفاتی و تعهدنامه رسمی',
+        titleEn: 'FORMAL NOTARIAL DEED & AFFIDAVIT',
+        fill: 'FFFBEB',
+        text: '78350F',
+        border: 'B45309',
+      },
+      payroll_hr: {
+        titleFa: 'حکم کارگزینی و قرارداد منابع انسانی',
+        titleEn: 'HR & PAYROLL EMPLOYMENT RECORD',
+        fill: 'EEF2FF',
+        text: '1E3A8A',
+        border: '93C5FD',
+      },
+      official_circular: {
+        titleFa: 'ابلاغیه و بخشنامه رسمی اداری',
+        titleEn: 'OFFICIAL ADMINISTRATIVE CIRCULAR',
+        fill: 'F1F5F9',
+        text: '0F172A',
+        border: '334155',
+      },
+      realestate_agency: {
+        titleFa: 'مبایعه‌نامه و اجاره‌نامه تخصصی املاک',
+        titleEn: 'REAL ESTATE & PROPERTY TRANSACTION RECORD',
+        fill: 'FFF7ED',
+        text: '9A3412',
+        border: 'FDBA74',
+      },
+      certificate_award: {
+        titleFa: 'گواهینامه افتخار و تأییدیه رسمی',
+        titleEn: 'OFFICIAL CERTIFICATE & MERIT AWARD',
+        fill: 'FEF3C7',
+        text: '78350F',
+        border: 'D97706',
+      },
+    };
+    const cfg = headerConfigMap[params.smartHeaderPreset] ?? headerConfigMap.legal_scales;
+    const headerTitle = isRtl ? cfg.titleFa : cfg.titleEn;
     bodyBlocks.push(
       makeTableXml(
         contentWidthDxa,
@@ -831,15 +905,15 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
               contentWidthDxa,
               [
                 makeParagraphXml(
-                  [makeRunXml(headerTitle, { bold: true, size: 20, color: headerTextColor })],
+                  [makeRunXml(headerTitle, { bold: true, size: 20, color: cfg.text })],
                   { align: 'center', before: 20, after: 20 }
                 ),
               ],
-              { fill: headerFill, borderColor: headerBorder, vAlign: 'center' }
+              { fill: cfg.fill, borderColor: cfg.border, vAlign: 'center' }
             ),
           ],
         ],
-        headerBorder,
+        cfg.border,
         { top: 90, bottom: 90, left: 140, right: 140 }
       )
     );
@@ -1315,9 +1389,15 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
   const sectBidi = isRtl ? '<w:bidi/>' : '';
   let pgBordersXml = '';
   if (params.smartFramePreset && params.smartFramePreset !== 'none') {
-    const borderVal = params.smartFramePreset === 'classic_double' ? 'double' : 'single';
+    const borderVal =
+      params.smartFramePreset === 'classic_double' || params.smartFramePreset === 'notary_ornate'
+        ? 'double'
+        : 'single';
     const borderColor = params.smartFramePreset === 'luxury_gold' ? 'B45309' : '0F1E3D';
-    const borderSz = params.smartFramePreset === 'luxury_gold' ? '12' : '8';
+    const borderSz =
+      params.smartFramePreset === 'luxury_gold' || params.smartFramePreset === 'notary_ornate'
+        ? '12'
+        : '8';
     pgBordersXml = `<w:pgBorders w:offsetFrom="page"><w:top w:val="${borderVal}" w:sz="${borderSz}" w:space="24" w:color="${borderColor}"/><w:left w:val="${borderVal}" w:sz="${borderSz}" w:space="24" w:color="${borderColor}"/><w:bottom w:val="${borderVal}" w:sz="${borderSz}" w:space="24" w:color="${borderColor}"/><w:right w:val="${borderVal}" w:sz="${borderSz}" w:space="24" w:color="${borderColor}"/></w:pgBorders>`;
   }
   const sectPrXml = `<w:sectPr><w:pgSz w:w="${pageWidthTwips}" w:h="${pageHeightTwips}"${orientAttr}/><w:pgMar w:top="${marginTopBottom}" w:right="${marginSide}" w:bottom="${marginTopBottom}" w:left="${marginSide}" w:header="720" w:footer="720" w:gutter="0"/>${pgBordersXml}${sectBidi}</w:sectPr>`;

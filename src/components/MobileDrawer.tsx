@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Archive,
   BookOpen,
@@ -36,16 +36,26 @@ export const MobileDrawer: React.FC = () => {
     user,
   } = useSanadino();
 
+  useEffect(() => {
+    if (!isMobileDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMobileDrawerOpen, setMobileDrawerOpen]);
+
   if (!isMobileDrawerOpen) return null;
 
   const isEn = lang === 'en';
   const brandName = isEn ? 'DeskoPlus' : 'دسکو پلاس';
   const savedCount = user?.savedDocs.length ?? 0;
 
-  const links = isEn
+  const links: { label: string; anchor?: string; routeName?: 'resume_builder'; icon: React.ComponentType<{ className?: string }> }[] = isEn
     ? [
         { label: 'Home', anchor: 'top', icon: Home },
         { label: 'Document Studio', anchor: 'studio', icon: FileSignature },
+        { label: 'Pro Resume Builder', routeName: 'resume_builder', icon: Briefcase },
         { label: 'Free Office Utilities', anchor: 'utilities', icon: Calculator },
         { label: 'Pro & Ultra Plans', anchor: 'pricing', icon: CreditCard },
         { label: 'Legal & Finance Blog', anchor: 'blog', icon: BookOpen },
@@ -53,6 +63,7 @@ export const MobileDrawer: React.FC = () => {
     : [
         { label: 'صفحه اصلی', anchor: 'top', icon: Home },
         { label: 'قراردادساز و اسناد رسمی', anchor: 'studio', icon: FileSignature },
+        { label: 'رزومه‌ساز پیشرفته', routeName: 'resume_builder', icon: Briefcase },
         { label: 'ابزارک‌های کاربردی رایگان', anchor: 'utilities', icon: Calculator },
         { label: 'پلن‌های اشتراک پرو و اولترا', anchor: 'pricing', icon: CreditCard },
         { label: 'وبلاگ آموزشی حقوقی', anchor: 'blog', icon: BookOpen },
@@ -109,6 +120,22 @@ export const MobileDrawer: React.FC = () => {
           <nav className="mt-4 space-y-1">
             {links.map((item) => {
               const Icon = item.icon;
+              if (item.routeName === 'resume_builder') {
+                return (
+                  <button
+                    key="resume-builder-link"
+                    type="button"
+                    onClick={() => {
+                      setMobileDrawerOpen(false);
+                      navigateTo({ name: 'resume_builder' });
+                    }}
+                    className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-[#0F1E3D]/5 dark:hover:bg-[#1E3A6E]/30 transition-colors text-start cursor-pointer"
+                  >
+                    <Icon className="w-4 h-4 text-[#0F1E3D] dark:text-blue-300 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              }
               return (
                 <a
                   key={item.anchor}
@@ -125,23 +152,6 @@ export const MobileDrawer: React.FC = () => {
                 </a>
               );
             })}
-
-            <button
-              type="button"
-              onClick={() => {
-                setMobileDrawerOpen(false);
-                navigateTo({ name: 'resume_builder' });
-              }}
-              className="w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-indigo-900 dark:text-sky-200 bg-indigo-50/80 dark:bg-[#131B2E] border border-indigo-200/80 dark:border-[#1E3A6E] mt-1.5 cursor-pointer"
-            >
-              <span className="flex items-center gap-3">
-                <Briefcase className="w-4 h-4 shrink-0 text-indigo-600 dark:text-sky-300" />
-                <span>{isEn ? 'Pro Resume Builder' : 'رزومه‌ساز پیشرفته'}</span>
-              </span>
-              <span className="text-[11px] font-extrabold text-amber-600 dark:text-amber-300">
-                {isEn ? 'Popular' : 'پرطرفدار'}
-              </span>
-            </button>
 
             <button
               type="button"

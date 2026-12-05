@@ -8,13 +8,19 @@ export type SmartHeaderPreset =
   | 'none'
   | 'legal_scales'
   | 'corporate'
-  | 'freelance_finance';
+  | 'freelance_finance'
+  | 'notary_formal'
+  | 'payroll_hr'
+  | 'official_circular'
+  | 'realestate_agency'
+  | 'certificate_award';
 
 export type SmartFramePreset =
   | 'none'
   | 'classic_double'
   | 'minimal_corner'
-  | 'luxury_gold';
+  | 'luxury_gold'
+  | 'notary_ornate';
 
 export type WatermarkMode = 'diagonal' | 'tiled' | 'corner';
 
@@ -26,6 +32,9 @@ export interface WatermarkConfig {
   opacity: number;
   rotation: number;
   color?: string;
+  x?: number;
+  y?: number;
+  scale?: number;
 }
 
 export type LineStyle = 'solid' | 'dashed';
@@ -145,6 +154,8 @@ export type StampShape =
   | 'truecopy-box'
   | 'cancelled-diag'
   | 'gold-rosette'
+  | 'vector-emblem'
+  | 'circular-sticker'
   | 'box-note'
   | 'box-witness'
   | 'box-attachment'
@@ -165,6 +176,40 @@ export type StickerIconKey =
   | 'invoice_check'
   | 'briefcase';
 
+export type VectorGraphicKey =
+  | 'scales_justice'
+  | 'gavel'
+  | 'quill_ink'
+  | 'scroll_deed'
+  | 'shield_law'
+  | 'pillars'
+  | 'law_book'
+  | 'fingerprint'
+  | 'contract_pen'
+  | 'arbitration'
+  | 'vault_lock'
+  | 'wax_crest'
+  | 'cypress_ornament'
+  | 'archive_folder'
+  | 'briefcase'
+  | 'handshake'
+  | 'coins'
+  | 'invoice_doc'
+  | 'check_sayadi'
+  | 'vat_percent'
+  | 'code_bracket'
+  | 'globe_web'
+  | 'building_corp'
+  | 'house_key'
+  | 'car_key'
+  | 'calendar_due'
+  | 'phone_verified'
+  | 'signature_nib'
+  | 'award_star'
+  | 'truck_delivery'
+  | 'chart_growth'
+  | 'user_verified';
+
 export interface StampPreset {
   id: string;
   labelFa: string;
@@ -173,9 +218,13 @@ export interface StampPreset {
   inkColor: StampInkColor;
   customHex?: string;
   shape: StampShape;
-  stampKind?: 'stamp' | 'text' | 'sticker';
+  stampKind?: 'stamp' | 'text' | 'sticker' | 'vector';
+  assetGroup?: 'ink_stamp' | 'vector_legal' | 'vector_business' | 'sticker_circle' | 'editable_box';
   borderStyle?: StampBoxBorderStyle;
   stickerKey?: StickerIconKey;
+  vectorKey?: VectorGraphicKey;
+  defaultSnap?: 'top-center' | 'top-end' | 'bottom-center';
+  supportsDualTone?: boolean;
 }
 
 export interface StampLayer {
@@ -190,9 +239,11 @@ export interface StampLayer {
   rotation?: number;
   scale?: number;
   shape?: StampShape;
-  stampKind?: 'stamp' | 'text' | 'sticker';
+  stampKind?: 'stamp' | 'text' | 'sticker' | 'vector';
   borderStyle?: StampBoxBorderStyle;
   stickerKey?: StickerIconKey;
+  vectorKey?: VectorGraphicKey;
+  dualTone?: boolean;
 }
 
 export interface ImageStampLayer {
@@ -279,6 +330,7 @@ export interface SiteSettings {
   paymentCardHolder: string;
   enamadCode: string;
   samandehiCode: string;
+  popularToolIds?: string[];
 }
 
 export interface SheetPos {
@@ -341,6 +393,25 @@ export interface UserAccount {
   clientProfiles?: ClientProfileRecord[];
   unlockedDocIds: string[];
   savedDocs: SavedDocument[];
+}
+
+export interface PersistedUserRecord {
+  phone: string;
+  fullName: string;
+  createdAt: string;
+  lastLoginAt: string;
+  plan: 'free' | 'pro' | 'ultra';
+  planDurationMonths: 1 | 3 | null;
+  planStartedAt: string | null;
+  planExpiresAt: string | null;
+  monthlyResumeCount: number;
+  monthlyResumeMonth: string;
+  unlockedResumeIds: string[];
+  unlockedToolExports: string[];
+  freeToolExportsUsed: number;
+  unlockedDocIds: string[];
+  archiveDocuments: SavedDocument[];
+  trackingCodes: TrackingRegistryRecord[];
 }
 
 export interface ManagedSubscriberRecord {

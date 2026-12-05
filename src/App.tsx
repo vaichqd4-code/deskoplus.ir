@@ -84,7 +84,7 @@ const ExpiredSubscriptionBanner: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => navigateTo({ name: 'home' }, 'plans')}
+            onClick={() => navigateTo({ name: 'home' }, 'pricing')}
             className="min-h-[34px] px-3 py-1 rounded-lg bg-[#0F1E3D] text-white font-bold cursor-pointer"
           >
             {isEn ? 'Renew Plan' : 'تمدید اشتراک'}
@@ -110,7 +110,7 @@ const DeskoPlusToast: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="no-print fixed bottom-5 end-5 z-[70] px-4 py-3 rounded-2xl bg-[#0F1E3D]/95 backdrop-blur-md text-white text-xs sm:text-sm font-semibold shadow-2xl border border-[#274685] max-w-[90vw]"
+      className="no-print pointer-events-none fixed bottom-5 end-5 z-[70] px-4 py-3 rounded-2xl bg-[#0F1E3D]/95 backdrop-blur-md text-white text-xs sm:text-sm font-semibold shadow-2xl border border-[#274685] max-w-[90vw]"
     >
       {toastMessage}
     </div>

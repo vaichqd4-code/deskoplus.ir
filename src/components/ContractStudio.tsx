@@ -63,8 +63,15 @@ import {
 import { AVAILABLE_HEADER_TAGS } from '../data/defaultData';
 import { getOptionalFeaturesForTemplate } from '../data/contractExtrasData';
 import {
+  BORDER_FRAME_PRESETS,
+  BUSINESS_VECTOR_PRESETS,
+  CIRCULAR_STICKER_PRESETS,
   EDITABLE_BOX_PRESETS,
+  LEGAL_VECTOR_PRESETS,
   LINE_PRESETS,
+  SIGNATURE_BLOCK_PRESETS,
+  SignatureBlockOption,
+  SMART_HEADER_PRESETS,
   STAMP_PRESETS,
   STICKER_PRESETS,
 } from '../data/stampsData';
@@ -104,16 +111,22 @@ import {
   numberToPersianWords,
   toPersianDigits,
 } from '../utils/numberToPersianWords';
-import { clampCustomDimensionMm, formatPaperSizeLabel } from '../utils/paperSizes';
+import {
+  clampCustomDimensionMm,
+  formatPaperSizeLabel,
+  getEffectivePaperDimensionsMm,
+} from '../utils/paperSizes';
 import {
   encodeRemoteSignPayload,
   readLocalRemoteSignaturePayload,
 } from '../utils/remoteSign';
+import { filterAndSortTemplates, TemplateCategoryFilter } from '../utils/catalogHelpers';
 import { DocumentSheet } from './DocumentSheet';
 import { FullscreenPreviewModal } from './FullscreenPreviewModal';
 import { ScaledPaperFrame } from './ScaledPaperFrame';
 import { SignaturePad } from './SignaturePad';
-import { StampGraphic } from './StampGraphic';
+import { ScalesOfJusticeEmblem, StampGraphic } from './StampGraphic';
+import { VectorGlyphSvg } from './VectorGlyphSvg';
 
 function generateTrackingCode(lang: LanguageMode): string {
   const num = Math.floor(10000 + Math.random() * 89999);
@@ -218,7 +231,6 @@ export const ContractStudio: React.FC = () => {
     clearLoadedDraft,
     openPrintModalWithDoc,
     setPrintPortalState,
-    saveClientProfile,
     showToast,
     settings,
   } = useSanadino();
@@ -250,16 +262,11 @@ export const ContractStudio: React.FC = () => {
   });
 
   const [currentStep, setCurrentStep] = useState<StudioStep>(initialDraft?.currentStep ?? 1);
-  const [categoryFilter, setCategoryFilter] = useState<'all' | ContractCategory>('all');
+  const [categoryFilter, setCategoryFilter] = useState<TemplateCategoryFilter>('all');
   const [templateSearch, setTemplateSearch] = useState<string>('');
   const [templatePage, setTemplatePage] = useState<number>(0);
   const [formPulseHighlight, setFormPulseHighlight] = useState<boolean>(false);
   const [showOptionalClauses, setShowOptionalClauses] = useState<boolean>(false);
-  const [showAiClausePanel, setShowAiClausePanel] = useState<boolean>(false);
-  const [aiPrompt, setAiPrompt] = useState<string>('');
-  const [aiLoading, setAiLoading] = useState<boolean>(false);
-  const [aiError, setAiError] = useState<string>('');
-  const [aiSuggestion, setAiSuggestion] = useState<string>('');
   const [newExtraSigLabel, setNewExtraSigLabel] = useState<string>('');
 
   // Document Data State
@@ -365,6 +372,7 @@ export const ContractStudio: React.FC = () => {
   const [stampTierFilter, setStampTierFilter] = useState<'all' | StampTier>('all');
   const [customStampInk, setCustomStampInk] = useState<StampInkColor>('navy');
   const [customStampHex, setCustomStampHex] = useState<string>('');
+  const [customDualTone, setCustomDualTone] = useState<boolean>(false);
   const [customBoxBorderStyle, setCustomBoxBorderStyle] =
     useState<StampBoxBorderStyle>('solid-navy');
 
@@ -602,29 +610,58 @@ export const ContractStudio: React.FC = () => {
     [templates, lang]
   );
 
-  const filteredTemplates = useMemo(() => {
-    const q = templateSearch.trim().toLowerCase();
-    return localizedTemplates.filter((t) => {
-      const catOk = categoryFilter === 'all' || t.category === categoryFilter;
-      if (!catOk) return false;
-      if (!q) return true;
-      return (
-        t.title.toLowerCase().includes(q) ||
-        t.subtitle.toLowerCase().includes(q) ||
-        t.partyOneRole.toLowerCase().includes(q) ||
-        t.partyTwoRole.toLowerCase().includes(q)
-      );
-    });
-  }, [localizedTemplates, categoryFilter, templateSearch]);
+  const filteredTemplates = useMemo(
+    () => filterAndSortTemplates(localizedTemplates, categoryFilter, templateSearch),
+    [localizedTemplates, categoryFilter, templateSearch]
+  );
 
-  const filteredStamps = useMemo(() => {
-    const q = stampSearch.trim().toLowerCase();
-    return STAMP_PRESETS.filter((st) => {
-      if (stampTierFilter !== 'all' && st.tier !== stampTierFilter) return false;
+  const matchesAssetFilter = useCallback(
+    (tier: StampTier, textA: string, textB: string) => {
+      if (stampTierFilter !== 'all' && tier !== stampTierFilter) return false;
+      const q = stampSearch.trim().toLowerCase();
       if (!q) return true;
-      return st.labelFa.toLowerCase().includes(q) || st.labelEn.toLowerCase().includes(q);
-    });
-  }, [stampSearch, stampTierFilter]);
+      return textA.toLowerCase().includes(q) || textB.toLowerCase().includes(q);
+    },
+    [stampSearch, stampTierFilter]
+  );
+
+  const unifiedAssets = useMemo(() => {
+    const headers = SMART_HEADER_PRESETS.filter((h) =>
+      matchesAssetFilter(h.tier, `${h.labelFa} ${h.subtitleFa} سربرگ`, `${h.labelEn} ${h.subtitleEn} header`)
+    );
+    const inkStamps = STAMP_PRESETS.filter((s) =>
+      matchesAssetFilter(s.tier, `${s.labelFa} مهر جوهری`, `${s.labelEn} ink stamp`)
+    );
+    const vectors = [
+      ...LEGAL_VECTOR_PRESETS,
+      ...BUSINESS_VECTOR_PRESETS,
+      ...CIRCULAR_STICKER_PRESETS,
+      ...STICKER_PRESETS,
+    ].filter((v) =>
+      matchesAssetFilter(v.tier, `${v.labelFa} وکتور نشان برچسب`, `${v.labelEn} vector emblem sticker`)
+    );
+    const frames = BORDER_FRAME_PRESETS.filter((f) =>
+      matchesAssetFilter(f.tier, `${f.labelFa} قاب حاشیه`, `${f.labelEn} border frame`)
+    );
+    const signatures = SIGNATURE_BLOCK_PRESETS.filter((sb) =>
+      matchesAssetFilter('free', `${sb.labelFa} ${sb.descFa} امضا`, `${sb.labelEn} ${sb.descEn} signature`)
+    );
+    const boxes = EDITABLE_BOX_PRESETS.filter((b) =>
+      matchesAssetFilter(b.tier, `${b.labelFa} کادر متنی تبصره`, `${b.labelEn} text box note`)
+    );
+    const lines = LINE_PRESETS.filter((l) =>
+      matchesAssetFilter('free', `${l.labelFa} خط جداکننده`, `${l.labelEn} divider line`)
+    );
+    const totalCount =
+      headers.length +
+      inkStamps.length +
+      vectors.length +
+      frames.length +
+      signatures.length +
+      boxes.length +
+      lines.length;
+    return { headers, inkStamps, vectors, frames, signatures, boxes, lines, totalCount };
+  }, [matchesAssetFilter]);
 
   const totalTemplatePages = Math.max(1, Math.ceil(filteredTemplates.length / TEMPLATE_PAGE_SIZE));
   const safeTemplatePage = Math.min(templatePage, totalTemplatePages - 1);
@@ -748,13 +785,27 @@ export const ContractStudio: React.FC = () => {
     ]
   );
 
-  // Sync printPortalState passively so native Print menu works seamlessly
+  // Sync printPortalState + dynamic @page CSS passively so native Ctrl+P & Print modal match Landscape/Portrait sizes
   useEffect(() => {
     setPrintPortalState((prev) => ({
       ...buildPrintPortalDoc(),
       copies: prev?.copies ?? 1,
     }));
-  }, [buildPrintPortalDoc, setPrintPortalState]);
+    const { widthMm, heightMm } = getEffectivePaperDimensionsMm(
+      paperSize,
+      orientation,
+      customPaper
+    );
+    const styleId = 'deskoplus-dynamic-page-style';
+    let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      document.head.appendChild(styleEl);
+    }
+    const orientToken = orientation === 'landscape' ? ' landscape' : '';
+    styleEl.textContent = `@media print { @page { size: ${widthMm}mm ${heightMm}mm${orientToken}; margin: 5mm; } }`;
+  }, [buildPrintPortalDoc, setPrintPortalState, paperSize, orientation, customPaper]);
 
   const promptUnlockCheckout = useCallback(() => {
     setCheckoutTarget({
@@ -820,35 +871,80 @@ export const ContractStudio: React.FC = () => {
       const targetTier: 'pro' | 'ultra' = preset.tier === 'ultra' ? 'ultra' : 'pro';
       showToast(
         isEn
-          ? `This stamp requires the ${targetTier.toUpperCase()} subscription.`
-          : `این مهر ویژه اشتراک ${targetTier === 'ultra' ? 'اولترا' : 'پرو'} است.`
+          ? `This item requires the ${targetTier.toUpperCase()} subscription.`
+          : `این مورد ویژه اشتراک ${targetTier === 'ultra' ? 'اولترا' : 'پرو'} است.`
       );
       promptPlanCheckout(targetTier, preset.labelFa, preset.labelEn);
       return;
     }
 
     const offsetIdx = stampLayers.length % 5;
+    const isTopCenter = preset.defaultSnap === 'top-center';
+    const isVector = preset.stampKind === 'vector' || preset.shape === 'vector-emblem' || preset.shape === 'circular-sticker';
     const nextLayer: StampLayer = {
       id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       label: preset.labelFa,
       labelEn: preset.labelEn,
       inkColor: preset.inkColor,
-      customHex: customStampHex || undefined,
+      customHex: customStampHex || preset.customHex || undefined,
       tier: preset.tier,
       shape: preset.shape,
-      x: 24 + (offsetIdx % 3) * 26,
-      y: 64 - Math.floor(stampLayers.length / 3) * 8,
+      x: isTopCenter ? 50 : 28 + (offsetIdx % 3) * 22,
+      y: isTopCenter ? 6 : 54 - Math.floor(stampLayers.length / 3) * 8,
+      rotation: isVector ? 0 : undefined,
       stampKind: preset.stampKind || 'stamp',
       stickerKey: preset.stickerKey,
+      vectorKey: preset.vectorKey,
+      dualTone: preset.supportsDualTone ? customDualTone : false,
     };
     setStampLayers((prev) => [...prev, nextLayer]);
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(15);
     }
     showToast(
-      isEn
-        ? `"${preset.labelEn}" added — drag anywhere on the sheet.`
-        : `«${preset.labelFa}» روی برگه قرار گرفت؛ می‌توانید آن را جابجا کنید.`
+      isTopCenter
+        ? isEn
+          ? `"${preset.labelEn}" snapped cleanly to top-center.`
+          : `«${preset.labelFa}» به‌صورت خودکار در بالا-وسط برگه تراز شد.`
+        : isEn
+          ? `"${preset.labelEn}" added — drag anywhere on the sheet.`
+          : `«${preset.labelFa}» روی برگه قرار گرفت؛ می‌توانید آن را جابجا کنید.`
+    );
+  };
+
+  const handleApplySignatureBlockPreset = (presetId: SignatureBlockOption['id']) => {
+    if (presetId === 'sig-2party') {
+      setShowExtraWitnessBlock(false);
+      setExtraSignatureBoxes([]);
+    } else if (presetId === 'sig-3party-witness') {
+      setShowExtraWitnessBlock(true);
+      setExtraWitnessLabel('');
+      setExtraSignatureBoxes([]);
+    } else if (presetId === 'sig-4party-corp') {
+      setShowExtraWitnessBlock(false);
+      setExtraSignatureBoxes([
+        {
+          id: 'corp-ceo',
+          label: isEn ? 'Managing Director / CEO' : 'امضا و مهر مدیرعامل شرکت',
+          sublabel: isEn ? 'Official Corporate Seal' : 'مهر و امضای رسمی',
+        },
+        {
+          id: 'corp-auditor',
+          label: isEn ? 'Technical Supervisor / Counsel' : 'ناظر فنی / مشاور حقوقی',
+          sublabel: isEn ? 'Verification & Fingerprint' : 'تأییدیه و اثر انگشت',
+        },
+      ]);
+    } else if (presetId === 'sig-1party-fingerprint') {
+      setShowExtraWitnessBlock(true);
+      setExtraWitnessLabel(
+        isEn
+          ? 'Sole Signatory Fingerprint (Right Thumbprint) & Official Seal:'
+          : 'محل اثر انگشت (شست دست راست) و مهر تأیید متعهد / رسید:'
+      );
+      setExtraSignatureBoxes([]);
+    }
+    showToast(
+      isEn ? 'Signature block layout applied.' : 'الگوی کادر امضا روی انتهای برگه اعمال شد.'
     );
   };
 
@@ -884,51 +980,6 @@ export const ContractStudio: React.FC = () => {
     ]);
     setNewExtraSigLabel('');
     showToast(isEn ? 'Extra signature box added.' : 'کادر امضای اضافی به انتهای سند اضافه شد.');
-  };
-
-  const handleAskAiLegalAssistant = async () => {
-    if (!canUseTier('ultra')) {
-      promptPlanCheckout('ultra', 'دستیار هوشمند حقوقی', 'AI Legal Assistant');
-      return;
-    }
-    const instruction = aiPrompt.trim();
-    if (!instruction) return;
-    setAiLoading(true);
-    setAiError('');
-    setAiSuggestion('');
-    try {
-      const res = await fetch('/api/ai/legal-assistant', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          templateTitle: customTitle,
-          existingClauses: customClauses,
-          instruction,
-          lang,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setAiError(
-          data?.error ||
-            (isEn
-              ? 'AI legal assistant could not complete this request.'
-              : 'دستیار هوشمند در حال حاضر قادر به پاسخگویی نیست.')
-        );
-        return;
-      }
-      if (data?.clause) {
-        setAiSuggestion(String(data.clause));
-      }
-    } catch {
-      setAiError(
-        isEn
-          ? 'Network error connecting to AI assistant.'
-          : 'خطا در برقراری ارتباط با سرور دستیار هوشمند.'
-      );
-    } finally {
-      setAiLoading(false);
-    }
   };
 
   const handleInsertEditableBoxPreset = (preset: StampPreset) => {
@@ -1572,8 +1623,8 @@ export const ContractStudio: React.FC = () => {
                       onChange={(e) => setTemplateSearch(e.target.value)}
                       placeholder={
                         isEn
-                          ? 'Search 29 templates...'
-                          : 'جستجو در بین ۲۹ قالب قرارداد...'
+                          ? `Search ${templates.length} templates...`
+                          : `جستجو در بین ${formatLocaleDigits(templates.length, lang)} قالب قرارداد...`
                       }
                       className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0E1525] ps-8 pe-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
                     />
@@ -1588,6 +1639,7 @@ export const ContractStudio: React.FC = () => {
                     {(isEn
                       ? [
                           { id: 'all', label: 'All Docs' },
+                          { id: 'popular', label: 'Popular' },
                           { id: 'freelance', label: 'Freelance & Online' },
                           { id: 'legal', label: 'Legal & Property' },
                           { id: 'business', label: 'Business' },
@@ -1595,6 +1647,7 @@ export const ContractStudio: React.FC = () => {
                         ]
                       : [
                           { id: 'all', label: 'همه اسناد' },
+                          { id: 'popular', label: 'پرطرفدارها' },
                           { id: 'freelance', label: 'فریلنسری و آنلاین' },
                           { id: 'legal', label: 'حقوقی و ملکی' },
                           { id: 'business', label: 'کسب‌وکار' },
@@ -1606,7 +1659,8 @@ export const ContractStudio: React.FC = () => {
                         type="button"
                         role="tab"
                         aria-selected={categoryFilter === tab.id}
-                        onClick={() => setCategoryFilter(tab.id as 'all' | ContractCategory)}
+                        onClick={() => setCategoryFilter(tab.id as TemplateCategoryFilter)}
+                        data-testid={`studio-category-tab-${tab.id}`}
                         className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           categoryFilter === tab.id
                             ? 'bg-[#0F1E3D] text-white'
@@ -1794,92 +1848,6 @@ export const ContractStudio: React.FC = () => {
                 </div>
               </div>
 
-              {/* Client Profiles Vault Bar (Ultra Feature) */}
-              <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0E1525] p-3 flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-extrabold text-[#0F1E3D] dark:text-blue-300 flex items-center gap-1.5">
-                    <Users className="w-4 h-4" />
-                    <span>
-                      {isEn
-                        ? 'Client Profiles Vault (1-Click Autofill)'
-                        : 'بانک اطلاعات مشتریان و طرفین (پرکردن خودکار)'}
-                    </span>
-                  </span>
-                  {(user?.clientProfiles ?? []).slice(0, 4).map((prof) => (
-                    <button
-                      key={prof.id}
-                      type="button"
-                      onClick={() => {
-                        if (!canUseTier('ultra')) {
-                          promptPlanCheckout('ultra', 'بانک اطلاعات مشتریان', 'Client Profiles Vault');
-                          return;
-                        }
-                        if (prof.roleHint === 'party1') {
-                          setFieldValues((prev) => ({
-                            ...prev,
-                            party1Name: prof.name,
-                            party1Id: prof.nationalOrCompanyId,
-                          }));
-                        } else {
-                          setFieldValues((prev) => ({
-                            ...prev,
-                            party2Name: prof.name,
-                            party2Id: prof.nationalOrCompanyId,
-                          }));
-                        }
-                        showToast(
-                          isEn
-                            ? `Loaded profile "${prof.name}".`
-                            : `اطلاعات «${prof.name}» در فرم اعمال شد.`
-                        );
-                      }}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F1E3D] cursor-pointer"
-                    >
-                      {prof.name}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!canUseTier('ultra')) {
-                        promptPlanCheckout('ultra', 'ذخیره اطلاعات طرفین', 'Save Client Profile');
-                        return;
-                      }
-                      const p1 = (fieldValues.party1Name || '').trim();
-                      const p2 = (fieldValues.party2Name || '').trim();
-                      if (p1) {
-                        saveClientProfile({
-                          name: p1,
-                          nationalOrCompanyId: fieldValues.party1Id || '—',
-                          roleHint: 'party1',
-                        });
-                      }
-                      if (p2) {
-                        saveClientProfile({
-                          name: p2,
-                          nationalOrCompanyId: fieldValues.party2Id || '—',
-                          roleHint: 'party2',
-                        });
-                      }
-                      if (!p1 && !p2) {
-                        showToast(
-                          isEn
-                            ? 'Enter party name first to save.'
-                            : 'ابتدا نام طرف اول یا دوم را وارد کنید.'
-                        );
-                      }
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg border border-violet-300 dark:border-violet-700 bg-white dark:bg-[#131B2E] text-[11px] font-bold text-violet-700 dark:text-violet-200 flex items-center gap-1 cursor-pointer"
-                  >
-                    {!canUseTier('ultra') && <Lock className="w-3 h-3 text-amber-500" />}
-                    <span>{isEn ? 'Save Parties to Vault' : 'ذخیره طرفین در بانک'}</span>
-                  </button>
-                </div>
-              </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="sm:col-span-2 lg:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
@@ -2046,22 +2014,25 @@ export const ContractStudio: React.FC = () => {
 
                     <button
                       type="button"
-                      onClick={() => {
-                        if (!canUseTier('ultra')) {
-                          promptPlanCheckout('ultra', 'دستیار هوشمند حقوقی', 'AI Legal Assistant');
-                          return;
-                        }
-                        setShowAiClausePanel((v) => !v);
-                      }}
-                      className="min-h-[40px] px-4 py-2 rounded-xl border border-violet-300 dark:border-violet-700 bg-violet-50/70 dark:bg-violet-950/30 text-xs font-extrabold text-violet-800 dark:text-violet-200 flex items-center gap-1.5 cursor-pointer"
+                      disabled
+                      aria-disabled="true"
+                      data-testid="studio-ai-coming-soon-btn"
+                      title={
+                        isEn
+                          ? 'AI Legal Assistant will launch soon in Ultra'
+                          : 'دستیار هوشمند به زودی در پلن اولترا فعال می‌شود'
+                      }
+                      className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-[#0E1525] text-xs font-extrabold text-slate-500 dark:text-slate-400 flex items-center gap-2 cursor-not-allowed opacity-85"
                     >
-                      <Sparkles className="w-4 h-4" />
+                      <Sparkles className="w-4 h-4 text-violet-500/75" />
                       <span>
                         {isEn
                           ? 'AI Legal Clause Assistant (Ultra)'
                           : 'دستیار هوشمند تنظیم بند حقوقی (اولترا)'}
                       </span>
-                      {!canUseTier('ultra') && <Lock className="w-3.5 h-3.5 text-amber-500" />}
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-black">
+                        {isEn ? 'Coming Soon' : 'به‌زودی'}
+                      </span>
                     </button>
                   </div>
 
@@ -2113,69 +2084,6 @@ export const ContractStudio: React.FC = () => {
                           </div>
                         );
                       })}
-                    </div>
-                  )}
-
-                  {showAiClausePanel && canUseTier('ultra') && (
-                    <div className="rounded-2xl border border-violet-200 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/20 p-3.5 space-y-2.5">
-                      <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                        {isEn
-                          ? 'Describe the specific legal condition or penalty you want drafted:'
-                          : 'شرط یا تبصره موردنظر خود را به زبان ساده بنویسید تا پیش‌نویس حقوقی آن تولید شود:'}
-                      </p>
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <input
-                          type="text"
-                          value={aiPrompt}
-                          onChange={(e) => setAiPrompt(e.target.value)}
-                          placeholder={
-                            isEn
-                              ? 'e.g., Add a 10% weekly late delivery penalty capped at 30%'
-                              : 'مثلاً: بند جریمه تاخیر هفتگی در تحویل پروژه و سقف فسخ اضافه کن'
-                          }
-                          className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2 text-xs text-slate-900 dark:text-white"
-                        />
-                        <button
-                          type="button"
-                          disabled={aiLoading || !aiPrompt.trim()}
-                          onClick={handleAskAiLegalAssistant}
-                          className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F1E3D] text-white text-xs font-bold disabled:opacity-50 cursor-pointer shrink-0"
-                        >
-                          {aiLoading
-                            ? isEn
-                              ? 'Drafting...'
-                              : 'در حال نگارش...'
-                            : isEn
-                              ? 'Draft Legal Clause'
-                              : 'تولید بند پیشنهادی'}
-                        </button>
-                      </div>
-                      {aiError && (
-                        <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-                          {aiError}
-                        </p>
-                      )}
-                      {aiSuggestion && (
-                        <div className="rounded-xl border border-violet-300 dark:border-violet-700 bg-white dark:bg-[#131B2E] p-3 space-y-2">
-                          <p className="text-xs leading-6 text-slate-800 dark:text-slate-100">
-                            {aiSuggestion}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCustomClauses((prev) => [...prev, aiSuggestion]);
-                              setAiSuggestion('');
-                              setAiPrompt('');
-                              showToast(
-                                isEn ? 'Clause inserted into contract.' : 'بند به قرارداد اضافه شد.'
-                              );
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
-                          >
-                            {isEn ? 'Insert into Contract' : 'درج این بند در قرارداد'}
-                          </button>
-                        </div>
-                      )}
                     </div>
                   )}
                 </div>
@@ -2484,6 +2392,7 @@ export const ContractStudio: React.FC = () => {
                       smartHeaderPreset={smartHeaderPreset}
                       smartFramePreset={smartFramePreset}
                       watermarkConfig={watermarkConfig}
+                      onWatermarkConfigChange={setWatermarkConfig}
                       lineLayers={lineLayers}
                       onLineLayersChange={setLineLayers}
                       extraSignatureBoxes={extraSignatureBoxes}
@@ -2535,7 +2444,7 @@ export const ContractStudio: React.FC = () => {
                       type="button"
                       onClick={() => setTrackingCode(generateTrackingCode(lang))}
                       aria-label={isEn ? 'Generate new tracking ID' : 'تولید کد رهگیری جدید'}
-                      className="min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#0F1E3D] flex items-center gap-1 cursor-pointer"
+                      className="min-h-[40px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#0F1E3D] flex items-center gap-1 cursor-pointer"
                     >
                       <RefreshCw className="w-3 h-3" />
                       <span>{isEn ? 'New ID' : 'کد جدید'}</span>
@@ -2610,33 +2519,47 @@ export const ContractStudio: React.FC = () => {
                         </button>
                       )}
 
-                      {/* Smart Header Preset */}
+                      {/* Smart Header Preset (All 8+ Presets) */}
                       <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                         <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                          {isEn ? 'Smart Auto-Fitting Header' : 'سربرگ هوشمند و رسمی'}
+                          {isEn ? 'Smart Auto-Fitting Header (8 Designs)' : 'سربرگ هوشمند و رسمی (۸ طرح)'}
                         </p>
                         <div className="grid grid-cols-2 gap-1.5 text-[11px] font-bold">
-                          {(
-                            [
-                              { id: 'none', fa: 'ساده', en: 'None' },
-                              { id: 'legal_scales', fa: 'ترازوی عدالت', en: 'Legal Scales' },
-                              { id: 'corporate', fa: 'شرکتی سرمه‌ای', en: 'Corporate' },
-                              { id: 'freelance_finance', fa: 'فریلنسری و مالی', en: 'Freelance' },
-                            ] as const
-                          ).map((hp) => (
-                            <button
-                              key={hp.id}
-                              type="button"
-                              onClick={() => setSmartHeaderPreset(hp.id)}
-                              className={`min-h-[38px] px-2 py-1.5 rounded-lg border cursor-pointer ${
-                                smartHeaderPreset === hp.id
-                                  ? 'bg-[#0F1E3D] text-white border-[#0F1E3D]'
-                                  : 'bg-white dark:bg-[#0E1525] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
-                              }`}
-                            >
-                              {isEn ? hp.en : hp.fa}
-                            </button>
-                          ))}
+                          <button
+                            type="button"
+                            onClick={() => setSmartHeaderPreset('none')}
+                            className={`min-h-[36px] px-2 py-1.5 rounded-lg border cursor-pointer ${
+                              smartHeaderPreset === 'none'
+                                ? 'bg-[#0F1E3D] text-white border-[#0F1E3D]'
+                                : 'bg-white dark:bg-[#0E1525] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {isEn ? 'None (Default)' : 'ساده (بدون سربرگ)'}
+                          </button>
+                          {SMART_HEADER_PRESETS.slice(0, 7).map((hp) => {
+                            const allowed = canUseTier(hp.tier);
+                            return (
+                              <button
+                                key={hp.id}
+                                type="button"
+                                onClick={() => {
+                                  if (!allowed) {
+                                    promptPlanCheckout(hp.tier === 'ultra' ? 'ultra' : 'pro', hp.labelFa, hp.labelEn);
+                                    return;
+                                  }
+                                  setSmartHeaderPreset(hp.id);
+                                }}
+                                className={`min-h-[36px] px-2 py-1.5 rounded-lg border flex items-center justify-center gap-1 cursor-pointer ${
+                                  smartHeaderPreset === hp.id
+                                    ? 'bg-[#0F1E3D] text-white border-[#0F1E3D]'
+                                    : 'bg-white dark:bg-[#0E1525] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                                }`}
+                              >
+                                <span className="truncate">{isEn ? hp.labelEn : hp.labelFa}</span>
+                                {!allowed && <Lock className="w-3 h-3 text-amber-500 shrink-0" />}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
 
@@ -2646,27 +2569,41 @@ export const ContractStudio: React.FC = () => {
                           {isEn ? 'Paper Frame Border' : 'قاب و حاشیه دور برگه'}
                         </p>
                         <div className="grid grid-cols-2 gap-1.5 text-[11px] font-bold">
-                          {(
-                            [
-                              { id: 'none', fa: 'خودکار سربرگ', en: 'Auto' },
-                              { id: 'classic_double', fa: 'دوخطی کلاسیک', en: 'Double Line' },
-                              { id: 'minimal_corner', fa: 'گوشه‌ای مینیمال', en: 'Minimal Corner' },
-                              { id: 'luxury_gold', fa: 'قاب طلایی ویژه', en: 'Luxury Gold' },
-                            ] as const
-                          ).map((fp) => (
-                            <button
-                              key={fp.id}
-                              type="button"
-                              onClick={() => setSmartFramePreset(fp.id)}
-                              className={`min-h-[38px] px-2 py-1.5 rounded-lg border cursor-pointer ${
-                                smartFramePreset === fp.id
-                                  ? 'bg-[#0F1E3D] text-white border-[#0F1E3D]'
-                                  : 'bg-white dark:bg-[#0E1525] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
-                              }`}
-                            >
-                              {isEn ? fp.en : fp.fa}
-                            </button>
-                          ))}
+                          <button
+                            type="button"
+                            onClick={() => setSmartFramePreset('none')}
+                            className={`min-h-[36px] px-2 py-1.5 rounded-lg border cursor-pointer ${
+                              smartFramePreset === 'none'
+                                ? 'bg-[#0F1E3D] text-white border-[#0F1E3D]'
+                                : 'bg-white dark:bg-[#0E1525] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {isEn ? 'Auto' : 'خودکار سربرگ'}
+                          </button>
+                          {BORDER_FRAME_PRESETS.map((fp) => {
+                            const allowed = canUseTier(fp.tier);
+                            return (
+                              <button
+                                key={fp.id}
+                                type="button"
+                                onClick={() => {
+                                  if (!allowed) {
+                                    promptPlanCheckout(fp.tier === 'ultra' ? 'ultra' : 'pro', fp.labelFa, fp.labelEn);
+                                    return;
+                                  }
+                                  setSmartFramePreset(fp.id);
+                                }}
+                                className={`min-h-[36px] px-2 py-1.5 rounded-lg border flex items-center justify-center gap-1 cursor-pointer ${
+                                  smartFramePreset === fp.id
+                                    ? 'bg-[#0F1E3D] text-white border-[#0F1E3D]'
+                                    : 'bg-white dark:bg-[#0E1525] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                                }`}
+                              >
+                                <span className="truncate">{isEn ? fp.labelEn : fp.labelFa}</span>
+                                {!allowed && <Lock className="w-3 h-3 text-amber-500 shrink-0" />}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
 
@@ -2859,21 +2796,125 @@ export const ContractStudio: React.FC = () => {
                                 className="w-6 h-6 rounded border border-slate-300 cursor-pointer"
                               />
                             </div>
+
+                            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                              <span>{isEn ? 'Size Scale' : 'اندازه واترمارک'}</span>
+                              <input
+                                type="range"
+                                min={0.5}
+                                max={2.2}
+                                step={0.05}
+                                value={watermarkConfig.scale ?? 1}
+                                onChange={(e) =>
+                                  setWatermarkConfig((prev) => ({
+                                    ...prev,
+                                    scale: Number(e.target.value),
+                                  }))
+                                }
+                                className="w-28 accent-[#0F1E3D]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setWatermarkConfig((prev) => ({
+                                    ...prev,
+                                    x: prev.mode === 'corner' ? 82 : 50,
+                                    y: prev.mode === 'corner' ? 88 : 50,
+                                    scale: 1,
+                                    rotation: prev.mode === 'corner' ? 0 : -25,
+                                  }))
+                                }
+                                className="px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] text-[10px] font-bold cursor-pointer"
+                              >
+                                {isEn ? 'Reset' : 'بازنشانی'}
+                              </button>
+                            </div>
                           </div>
                         )}
                       </div>
                     </div>
                   )}
 
-                  {/* TAB 2: CURATED RUBBER STAMPS, COLOR WHEEL, STICKERS & EDITABLE TEXT BOXES */}
+                  {/* TAB 2: ONE UNIFIED VISUAL THUMBNAIL GRID FOR ALL 74+ HEADERS, STAMPS, VECTORS, BORDERS, SIGNATURES & EDITABLE BOXES */}
                   {deskTab === 'stamps' && (
-                    <div className="space-y-4">
-                      {/* Ink Color Swatches + Custom Color Wheel */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50/90 dark:bg-[#0E1525] border border-slate-200 dark:border-slate-800 px-3 py-2">
-                        <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                          {isEn ? 'Ink Color & Wheel:' : 'رنگ جوهر و دایره رنگ:'}
+                    <div className="space-y-3 max-h-[640px] overflow-y-auto pe-1">
+                      {/* Search + Unified Header */}
+                      <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[#0F1E3D] dark:text-white">
+                        <span>
+                          {isEn
+                            ? `All Stamps, Headers & Frames (${unifiedAssets.totalCount})`
+                            : `مجموعه یکپارچه مهر، سربرگ و حاشیه (${formatLocaleDigits(unifiedAssets.totalCount, lang)})`}
                         </span>
+                        <div className="flex items-center gap-2">
+                          {smartHeaderPreset !== 'none' && (
+                            <button
+                              type="button"
+                              onClick={() => setSmartHeaderPreset('none')}
+                              className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
+                            >
+                              {isEn ? 'Clear Header' : 'حذف سربرگ'}
+                            </button>
+                          )}
+                          {smartFramePreset !== 'none' && (
+                            <button
+                              type="button"
+                              onClick={() => setSmartFramePreset('none')}
+                              className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
+                            >
+                              {isEn ? 'Clear Frame' : 'حذف قاب'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 start-2.5 pointer-events-none" />
+                        <input
+                          type="search"
+                          data-testid="unified-stamps-search"
+                          value={stampSearch}
+                          onChange={(e) => setStampSearch(e.target.value)}
+                          placeholder={
+                            isEn
+                              ? 'Search 70+ stamps, headers, borders & boxes...'
+                              : 'جستجو در بین ۷۰+ مهر، سربرگ، وکتور، قاب و کادر...'
+                          }
+                          className="w-full min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0E1525] ps-8 pe-3 py-1.5 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      {/* Tier Filter Pills: All / Free / Pro / Ultra */}
+                      <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#0E1525] border border-slate-200 dark:border-slate-800 text-[10px] font-extrabold">
+                        {(
+                          [
+                            { id: 'all', fa: 'همه', en: 'All' },
+                            { id: 'free', fa: 'معمولی', en: 'Free' },
+                            { id: 'pro', fa: 'پرو', en: 'Pro' },
+                            { id: 'ultra', fa: 'اولترا', en: 'Ultra' },
+                          ] as const
+                        ).map((tf) => (
+                          <button
+                            key={tf.id}
+                            type="button"
+                            data-testid={`stamp-tier-filter-${tf.id}`}
+                            onClick={() => setStampTierFilter(tf.id)}
+                            className={`min-h-[32px] py-1 rounded-lg transition-colors cursor-pointer ${
+                              stampTierFilter === tf.id
+                                ? 'bg-[#0F1E3D] text-white shadow-xs'
+                                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            {isEn ? tf.en : tf.fa}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Compact Ink Swatches + Dual-Tone Toggle */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50/90 dark:bg-[#0E1525] border border-slate-200 dark:border-slate-800 px-3 py-2">
                         <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                            {isEn ? 'Ink:' : 'رنگ:'}
+                          </span>
                           {INK_SWATCHES.map((sw) => (
                             <button
                               key={sw.id}
@@ -2887,171 +2928,480 @@ export const ContractStudio: React.FC = () => {
                               className={`w-5 h-5 rounded-md border-2 cursor-pointer transition-transform ${
                                 !customStampHex && customStampInk === sw.id
                                   ? 'border-sky-400 scale-110'
-                                  : 'border-white/60 opacity-80'
+                                  : 'border-white/60 opacity-85'
                               }`}
                             />
                           ))}
-                          <label
-                            title={isEn ? 'Custom Color Wheel' : 'انتخاب آزاد رنگ از پالت'}
-                            className="inline-flex items-center gap-1 ps-1 cursor-pointer"
-                          >
-                            <input
-                              type="color"
-                              value={customStampHex || '#0F1E3D'}
-                              onChange={(e) => setCustomStampHex(e.target.value)}
-                              aria-label={isEn ? 'Custom ink color wheel' : 'دایره انتخاب رنگ مهر'}
-                              className="w-6 h-6 rounded-md border border-slate-300 cursor-pointer"
-                            />
-                          </label>
-                        </div>
-                      </div>
-
-                      {/* Subsection 1: Curated Rubber Ink Stamps */}
-                      <div className="space-y-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-extrabold text-[#0F1E3D] dark:text-white flex items-center gap-1.5">
-                            <Stamp className="w-4 h-4 text-rose-600" />
-                            <span>
-                              {isEn
-                                ? 'Curated Rubber Ink Stamps'
-                                : 'مهرهای ژلاتینی رسمی و باکیفیت'}
-                            </span>
-                          </span>
-                          {stampLayers.length > 0 && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-500/12 text-sky-700 dark:text-sky-300 tabular-nums">
-                              {formatLocaleDigits(stampLayers.length, lang)}{' '}
-                              {isEn ? 'on sheet' : 'روی برگه'}
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="relative">
-                          <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 start-2.5 pointer-events-none" />
+                          <button
+                            type="button"
+                            onClick={() => setCustomStampHex('#0F172A')}
+                            title={isEn ? 'Pure Black' : 'مشکی خالص'}
+                            style={{ backgroundColor: '#0F172A' }}
+                            className={`w-5 h-5 rounded-md border-2 cursor-pointer ${
+                              customStampHex === '#0F172A'
+                                ? 'border-sky-400 scale-110'
+                                : 'border-white/60 opacity-85'
+                            }`}
+                          />
                           <input
-                            type="search"
-                            value={stampSearch}
-                            onChange={(e) => setStampSearch(e.target.value)}
-                            placeholder={isEn ? 'Search stamps...' : 'جستجو در مهرها...'}
-                            className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0E1525] ps-8 pe-3 py-1.5 text-xs text-slate-900 dark:text-white"
+                            type="color"
+                            value={customStampHex || '#0F1E3D'}
+                            onChange={(e) => setCustomStampHex(e.target.value)}
+                            aria-label={isEn ? 'Custom ink color wheel' : 'انتخاب رنگ آزاد'}
+                            className="w-6 h-6 rounded-md border border-slate-300 cursor-pointer"
                           />
                         </div>
 
-                        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#0E1525] border border-slate-200 dark:border-slate-800 text-[11px] font-bold">
-                          {(
-                            [
-                              { id: 'all', labelFa: 'همه', labelEn: 'All' },
-                              { id: 'free', labelFa: 'رایگان', labelEn: 'Free' },
-                              { id: 'pro', labelFa: 'پرو', labelEn: 'Pro' },
-                            ] as const
-                          ).map((tab) => (
+                        <button
+                          type="button"
+                          onClick={() => setCustomDualTone((v) => !v)}
+                          className={`px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer ${
+                            customDualTone
+                              ? 'bg-amber-500/15 border-amber-500 text-amber-800 dark:text-amber-300'
+                              : 'bg-white dark:bg-[#131B2E] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {customDualTone
+                            ? isEn
+                              ? 'Dual-Tone'
+                              : 'دورنگ'
+                            : isEn
+                              ? 'Mono Color'
+                              : 'تک‌رنگ'}
+                        </button>
+                      </div>
+
+                      {/* ONE Unified Visual Thumbnail Preview Grid (All 74+ items) */}
+                      <div
+                        data-testid="unified-stamps-grid"
+                        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2"
+                      >
+                        {/* 1. Smart Official Headers with Visual Miniature Previews */}
+                        {unifiedAssets.headers.map((hp) => {
+                          const allowed = canUseTier(hp.tier);
+                          const active = smartHeaderPreset === hp.id;
+                          return (
                             <button
-                              key={tab.id}
+                              key={`hdr-${hp.id}`}
                               type="button"
-                              onClick={() => setStampTierFilter(tab.id)}
-                              className={`min-h-[34px] py-1 rounded-lg transition-colors cursor-pointer ${
-                                stampTierFilter === tab.id
-                                  ? 'bg-[#0F1E3D] text-white'
-                                  : 'text-slate-600 dark:text-slate-300'
+                              data-testid={`smart-header-btn-${hp.id}`}
+                              onClick={() => {
+                                if (!allowed) {
+                                  promptPlanCheckout(hp.tier === 'ultra' ? 'ultra' : 'pro', hp.labelFa, hp.labelEn);
+                                  return;
+                                }
+                                setSmartHeaderPreset(hp.id);
+                              }}
+                              className={`p-2 rounded-xl border text-[9.5px] font-bold flex flex-col justify-between gap-1.5 transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-[#0F1E3D]/10 dark:bg-blue-950/50 border-2 border-[#0F1E3D] dark:border-sky-400'
+                                  : allowed
+                                    ? 'bg-white dark:bg-[#0E1525] border-slate-200 dark:border-slate-700 hover:border-[#0F1E3D]'
+                                    : 'bg-slate-100/80 dark:bg-[#0E1525]/60 border-slate-200/70 dark:border-slate-800 opacity-90'
                               }`}
                             >
-                              {isEn ? tab.labelEn : tab.labelFa}
-                            </button>
-                          ))}
-                        </div>
+                              <div className="w-full flex items-center justify-between text-[8.5px]">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded font-extrabold ${
+                                    hp.tier === 'ultra'
+                                      ? 'bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-950/70 dark:text-fuchsia-300'
+                                      : hp.tier === 'pro'
+                                        ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300'
+                                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                  }`}
+                                >
+                                  {hp.tier === 'ultra' ? (isEn ? 'Ultra' : 'اولترا') : hp.tier === 'pro' ? (isEn ? 'Pro' : 'پرو') : isEn ? 'Free' : 'رایگان'}
+                                </span>
+                                {!allowed ? (
+                                  <Lock className="w-3 h-3 text-amber-500" />
+                                ) : active ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : (
+                                  <span className="text-[8px] text-slate-400">{isEn ? 'Header' : 'سربرگ'}</span>
+                                )}
+                              </div>
 
-                        <div className="max-h-52 overflow-y-auto grid grid-cols-2 gap-2 pe-1">
-                          {filteredStamps.map((st) => {
-                            const allowed = canUseTier(st.tier);
-                            return (
-                              <button
-                                key={st.id}
-                                type="button"
-                                onClick={() => handleInsertPresetStamp(st)}
-                                className={`p-2 rounded-xl border text-[10px] font-bold flex flex-col items-center justify-between gap-1 transition-colors cursor-pointer ${
-                                  allowed
-                                    ? 'bg-white dark:bg-[#0E1525] border-slate-200 dark:border-slate-700 hover:border-[#0F1E3D]'
-                                    : 'bg-slate-100/75 dark:bg-[#0E1525]/60 border-slate-200/70 dark:border-slate-800 opacity-85'
+                              {/* Miniature visual header banner thumbnail */}
+                              <div
+                                className={`w-full h-11 rounded-lg px-2 flex items-center justify-between pointer-events-none ${
+                                  hp.id === 'corporate'
+                                    ? 'bg-[#0F1E3D] text-white'
+                                    : hp.id === 'payroll_hr'
+                                      ? 'bg-slate-900 text-white'
+                                      : hp.id === 'freelance_finance'
+                                        ? 'bg-emerald-50 border border-emerald-200 text-emerald-900'
+                                        : hp.id === 'realestate_agency'
+                                          ? 'bg-amber-50 border border-amber-300 text-[#0F1E3D]'
+                                          : hp.id === 'certificate_award'
+                                            ? 'bg-amber-50/80 border-2 border-amber-500/60 text-amber-900'
+                                            : hp.id === 'notary_formal'
+                                              ? 'bg-slate-50 border-2 border-double border-[#0F1E3D]/50 text-[#0F1E3D]'
+                                              : 'bg-white border-b-2 border-[#0F1E3D] text-[#0F1E3D]'
                                 }`}
                               >
-                                <div className="w-full flex items-center justify-between text-[9px]">
-                                  <span
-                                    className={
-                                      st.tier === 'free'
-                                        ? 'text-emerald-600 dark:text-emerald-300'
-                                        : st.tier === 'pro'
-                                          ? 'text-sky-600 dark:text-sky-300'
-                                          : 'text-violet-600 dark:text-violet-300'
+                                {hp.id === 'legal_scales' ? (
+                                  <ScalesOfJusticeEmblem color="#0F1E3D" size={18} />
+                                ) : (
+                                  <VectorGlyphSvg
+                                    vectorKey={
+                                      hp.id === 'corporate'
+                                        ? 'building_corp'
+                                        : hp.id === 'freelance_finance'
+                                          ? 'code_bracket'
+                                          : hp.id === 'payroll_hr'
+                                            ? 'user_verified'
+                                            : hp.id === 'realestate_agency'
+                                              ? 'house_key'
+                                              : hp.id === 'certificate_award'
+                                                ? 'award_star'
+                                                : hp.id === 'notary_formal'
+                                                  ? 'scroll_deed'
+                                                  : 'pillars'
                                     }
-                                  >
-                                    {st.tier === 'free'
-                                      ? isEn
-                                        ? 'Free'
-                                        : 'رایگان'
-                                      : st.tier === 'pro'
-                                        ? isEn
-                                          ? 'Pro'
-                                          : 'پرو'
-                                        : isEn
-                                          ? 'Ultra'
-                                          : 'اولترا'}
-                                  </span>
-                                  {!allowed && <Lock className="w-3 h-3 text-amber-500" />}
-                                </div>
-                                <div className="py-0.5 flex items-center justify-center pointer-events-none scale-90">
-                                  <StampGraphic
-                                    label={isEn ? st.labelEn : st.labelFa}
-                                    inkColor={st.inkColor}
-                                    customHex={customStampHex || undefined}
-                                    shape={st.shape}
-                                    compact
-                                    isEn={isEn}
+                                    primaryColor={
+                                      hp.id === 'corporate' || hp.id === 'payroll_hr'
+                                        ? '#FFFFFF'
+                                        : hp.id === 'certificate_award'
+                                          ? '#B45309'
+                                          : hp.id === 'freelance_finance'
+                                            ? '#047857'
+                                            : '#0F1E3D'
+                                    }
+                                    size={16}
                                   />
+                                )}
+                                <div className="flex-1 px-1.5 space-y-1">
+                                  <div className="h-1.5 w-3/4 rounded-full bg-current opacity-70" />
+                                  <div className="h-1 w-1/2 rounded-full bg-current opacity-35" />
                                 </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
+                              </div>
 
-                      {/* Subsection 2: 6 Practical Stickers */}
-                      <div className="rounded-xl bg-slate-50/90 dark:bg-[#0E1525] border border-slate-200 dark:border-slate-800 p-3 space-y-2">
-                        <span className="text-xs font-extrabold text-[#0F1E3D] dark:text-white block">
-                          {isEn ? 'Practical Legal & Invoice Stickers' : 'برچسب‌ها و نشان‌های کاربردی'}
-                        </span>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {STICKER_PRESETS.map((stk) => {
-                            const allowed = canUseTier(stk.tier);
-                            return (
-                              <button
-                                key={stk.id}
-                                type="button"
-                                onClick={() => handleInsertPresetStamp(stk)}
-                                className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] hover:border-[#0F1E3D] flex items-center justify-between gap-1 text-[10px] font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
-                              >
-                                <span className="truncate">
-                                  + {isEn ? stk.labelEn : stk.labelFa}
+                              <span className="truncate w-full text-center text-slate-800 dark:text-slate-100">
+                                {isEn ? hp.labelEn : hp.labelFa}
+                              </span>
+                            </button>
+                          );
+                        })}
+
+                        {/* 2. Realistic Ink Stamps */}
+                        {unifiedAssets.inkStamps.map((st) => {
+                          const allowed = canUseTier(st.tier);
+                          return (
+                            <button
+                              key={st.id}
+                              type="button"
+                              data-testid={`ink-stamp-${st.id}`}
+                              onClick={() => handleInsertPresetStamp(st)}
+                              className={`p-2 rounded-xl border text-[9.5px] font-bold flex flex-col items-center justify-between gap-1 transition-colors cursor-pointer ${
+                                allowed
+                                  ? 'bg-white dark:bg-[#0E1525] border-slate-200 dark:border-slate-700 hover:border-[#0F1E3D]'
+                                  : 'bg-slate-100/80 dark:bg-[#0E1525]/60 border-slate-200/70 dark:border-slate-800 opacity-90'
+                              }`}
+                            >
+                              <div className="w-full flex items-center justify-between text-[8.5px]">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded font-extrabold ${
+                                    st.tier === 'ultra'
+                                      ? 'bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-950/70 dark:text-fuchsia-300'
+                                      : st.tier === 'pro'
+                                        ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300'
+                                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                  }`}
+                                >
+                                  {st.tier === 'ultra' ? (isEn ? 'Ultra' : 'اولترا') : st.tier === 'pro' ? (isEn ? 'Pro' : 'پرو') : isEn ? 'Free' : 'رایگان'}
                                 </span>
-                                {!allowed && <Lock className="w-3 h-3 text-amber-500 shrink-0" />}
-                              </button>
-                            );
-                          })}
-                        </div>
+                                {!allowed && <Lock className="w-3 h-3 text-amber-500" />}
+                              </div>
+                              <div className="py-0.5 flex items-center justify-center pointer-events-none scale-90">
+                                <StampGraphic
+                                  label={isEn ? st.labelEn : st.labelFa}
+                                  inkColor={st.inkColor}
+                                  customHex={customStampHex || undefined}
+                                  shape={st.shape}
+                                  compact
+                                  isEn={isEn}
+                                />
+                              </div>
+                              <span className="truncate w-full text-center text-slate-800 dark:text-slate-100">
+                                {isEn ? st.labelEn : st.labelFa}
+                              </span>
+                            </button>
+                          );
+                        })}
+
+                        {/* 3. All 46 Legal, Business, Circular Vectors & Stickers */}
+                        {unifiedAssets.vectors.map((vec) => {
+                          const allowed = canUseTier(vec.tier);
+                          return (
+                            <button
+                              key={vec.id}
+                              type="button"
+                              data-testid={`vector-asset-${vec.id}`}
+                              onClick={() => handleInsertPresetStamp(vec)}
+                              className={`p-2 rounded-xl border text-[9.5px] font-bold flex flex-col items-center justify-between gap-1 transition-colors cursor-pointer ${
+                                allowed
+                                  ? 'bg-white dark:bg-[#0E1525] border-slate-200 dark:border-slate-700 hover:border-[#0F1E3D]'
+                                  : 'bg-slate-100/80 dark:bg-[#0E1525]/60 border-slate-200/70 dark:border-slate-800 opacity-90'
+                              }`}
+                            >
+                              <div className="w-full flex items-center justify-between text-[8.5px]">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded font-extrabold ${
+                                    vec.tier === 'ultra'
+                                      ? 'bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-950/70 dark:text-fuchsia-300'
+                                      : vec.tier === 'pro'
+                                        ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300'
+                                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                  }`}
+                                >
+                                  {vec.tier === 'ultra' ? (isEn ? 'Ultra' : 'اولترا') : vec.tier === 'pro' ? (isEn ? 'Pro' : 'پرو') : isEn ? 'Free' : 'رایگان'}
+                                </span>
+                                <span className="flex items-center gap-0.5">
+                                  {vec.defaultSnap === 'top-center' && (
+                                    <span className="text-[8.5px] text-sky-600">▲</span>
+                                  )}
+                                  {!allowed && <Lock className="w-3 h-3 text-amber-500" />}
+                                </span>
+                              </div>
+                              <div className="pointer-events-none flex items-center justify-center py-0.5">
+                                <StampGraphic
+                                  label={isEn ? vec.labelEn : vec.labelFa}
+                                  inkColor={customStampInk || vec.inkColor}
+                                  customHex={customStampHex || vec.customHex}
+                                  shape={vec.shape}
+                                  stampKind={vec.stampKind}
+                                  stickerKey={vec.stickerKey}
+                                  vectorKey={vec.vectorKey}
+                                  dualTone={customDualTone}
+                                  compact
+                                  isEn={isEn}
+                                />
+                              </div>
+                              <span className="truncate w-full text-center text-slate-800 dark:text-slate-100">
+                                {isEn ? vec.labelEn : vec.labelFa}
+                              </span>
+                            </button>
+                          );
+                        })}
+
+                        {/* 4. Page Borders / Frames with Miniature Frame Thumbnails */}
+                        {unifiedAssets.frames.map((fp) => {
+                          const allowed = canUseTier(fp.tier);
+                          const active = smartFramePreset === fp.id;
+                          return (
+                            <button
+                              key={`frm-${fp.id}`}
+                              type="button"
+                              data-testid={`border-frame-btn-${fp.id}`}
+                              onClick={() => {
+                                if (!allowed) {
+                                  promptPlanCheckout(fp.tier === 'ultra' ? 'ultra' : 'pro', fp.labelFa, fp.labelEn);
+                                  return;
+                                }
+                                setSmartFramePreset(fp.id);
+                              }}
+                              className={`p-2 rounded-xl border text-[9.5px] font-bold flex flex-col items-center justify-between gap-1.5 transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-[#0F1E3D]/10 dark:bg-blue-950/50 border-2 border-[#0F1E3D] dark:border-sky-400'
+                                  : allowed
+                                    ? 'bg-white dark:bg-[#0E1525] border-slate-200 dark:border-slate-700 hover:border-[#0F1E3D]'
+                                    : 'bg-slate-100/80 dark:bg-[#0E1525]/60 border-slate-200/70 dark:border-slate-800 opacity-90'
+                              }`}
+                            >
+                              <div className="w-full flex items-center justify-between text-[8.5px]">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded font-extrabold ${
+                                    fp.tier === 'ultra'
+                                      ? 'bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-950/70 dark:text-fuchsia-300'
+                                      : fp.tier === 'pro'
+                                        ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300'
+                                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                  }`}
+                                >
+                                  {fp.tier === 'ultra' ? (isEn ? 'Ultra' : 'اولترا') : fp.tier === 'pro' ? (isEn ? 'Pro' : 'پرو') : isEn ? 'Free' : 'رایگان'}
+                                </span>
+                                {!allowed ? (
+                                  <Lock className="w-3 h-3 text-amber-500" />
+                                ) : active ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : (
+                                  <span className="text-[8px] text-slate-400">{isEn ? 'Frame' : 'قاب'}</span>
+                                )}
+                              </div>
+
+                              <div className="relative w-14 h-10 bg-white rounded-sm flex items-center justify-center pointer-events-none">
+                                {fp.id === 'classic_double' && (
+                                  <div className="absolute inset-0.5 border-2 border-double border-[#0F1E3D]/60 rounded-sm" />
+                                )}
+                                {fp.id === 'minimal_corner' && (
+                                  <>
+                                    <div className="absolute top-0.5 start-0.5 w-2.5 h-2.5 border-t-2 border-s-2 border-[#0F1E3D]" />
+                                    <div className="absolute top-0.5 end-0.5 w-2.5 h-2.5 border-t-2 border-e-2 border-[#0F1E3D]" />
+                                    <div className="absolute bottom-0.5 start-0.5 w-2.5 h-2.5 border-b-2 border-s-2 border-[#0F1E3D]" />
+                                    <div className="absolute bottom-0.5 end-0.5 w-2.5 h-2.5 border-b-2 border-e-2 border-[#0F1E3D]" />
+                                  </>
+                                )}
+                                {fp.id === 'luxury_gold' && (
+                                  <>
+                                    <div className="absolute inset-0.5 border-2 border-[#B45309] rounded-sm" />
+                                    <div className="absolute inset-1.5 border border-[#D97706]/60 rounded-sm" />
+                                  </>
+                                )}
+                                {fp.id === 'notary_ornate' && (
+                                  <>
+                                    <div className="absolute inset-0.5 border-2 border-double border-[#0F1E3D] rounded-sm" />
+                                    <div className="absolute top-0 start-0 w-2 h-2 border border-[#0F1E3D] bg-white" />
+                                    <div className="absolute top-0 end-0 w-2 h-2 border border-[#0F1E3D] bg-white" />
+                                  </>
+                                )}
+                                <span className="w-6 h-0.5 bg-slate-200 rounded" />
+                              </div>
+
+                              <span className="truncate w-full text-center text-slate-800 dark:text-slate-100">
+                                {isEn ? fp.labelEn : fp.labelFa}
+                              </span>
+                            </button>
+                          );
+                        })}
+
+                        {/* 5. Signature Block Layouts with Visual Wireframe Previews */}
+                        {unifiedAssets.signatures.map((sb) => (
+                          <button
+                            key={sb.id}
+                            type="button"
+                            data-testid={`sig-block-preset-${sb.id}`}
+                            onClick={() => handleApplySignatureBlockPreset(sb.id)}
+                            className="p-2 rounded-xl border bg-white dark:bg-[#0E1525] border-slate-200 dark:border-slate-700 hover:border-[#0F1E3D] text-[9.5px] font-bold flex flex-col items-center justify-between gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <div className="w-full flex items-center justify-between text-[8.5px]">
+                              <span className="px-1.5 py-0.5 rounded font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
+                                {isEn ? 'Free' : 'رایگان'}
+                              </span>
+                              <span className="text-[8px] text-slate-400">{isEn ? 'Sig Box' : 'کادر امضا'}</span>
+                            </div>
+
+                            <div className="w-full h-10 px-1.5 flex items-center justify-center gap-1 pointer-events-none">
+                              {sb.id === 'sig-2party' && (
+                                <div className="grid grid-cols-2 gap-1 w-full">
+                                  <div className="h-7 rounded border border-slate-300 bg-slate-50" />
+                                  <div className="h-7 rounded border border-slate-300 bg-slate-50" />
+                                </div>
+                              )}
+                              {sb.id === 'sig-3party-witness' && (
+                                <div className="grid grid-cols-3 gap-1 w-full">
+                                  <div className="h-7 rounded border border-slate-300 bg-slate-50" />
+                                  <div className="h-7 rounded border border-slate-300 bg-slate-50" />
+                                  <div className="h-7 rounded border border-dashed border-sky-400 bg-sky-50/50" />
+                                </div>
+                              )}
+                              {sb.id === 'sig-4party-corp' && (
+                                <div className="grid grid-cols-2 gap-0.5 w-full">
+                                  <div className="h-3.5 rounded-xs border border-slate-300 bg-slate-50" />
+                                  <div className="h-3.5 rounded-xs border border-slate-300 bg-slate-50" />
+                                  <div className="h-3.5 rounded-xs border border-[#0F1E3D]/40 bg-slate-100" />
+                                  <div className="h-3.5 rounded-xs border border-[#0F1E3D]/40 bg-slate-100" />
+                                </div>
+                              )}
+                              {sb.id === 'sig-1party-fingerprint' && (
+                                <div className="flex items-center justify-center gap-1.5 w-full h-7 rounded border border-slate-300 bg-slate-50 px-2">
+                                  <div className="h-0.5 flex-1 bg-slate-300" />
+                                  <VectorGlyphSvg vectorKey="fingerprint" primaryColor="#0F1E3D" size={14} />
+                                </div>
+                              )}
+                            </div>
+
+                            <span className="truncate w-full text-center text-slate-800 dark:text-slate-100">
+                              {isEn ? sb.labelEn : sb.labelFa}
+                            </span>
+                          </button>
+                        ))}
+
+                        {/* 6. Editable Boxed Text Callouts with Framed Previews */}
+                        {unifiedAssets.boxes.map((boxPreset) => (
+                          <button
+                            key={boxPreset.id}
+                            type="button"
+                            data-testid={`editable-box-btn-${boxPreset.id}`}
+                            onClick={() => handleInsertEditableBoxPreset(boxPreset)}
+                            className="p-2 rounded-xl border bg-white dark:bg-[#0E1525] border-slate-200 dark:border-slate-700 hover:border-[#0F1E3D] text-[9.5px] font-bold flex flex-col items-center justify-between gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <div className="w-full flex items-center justify-between text-[8.5px]">
+                              <span className="px-1.5 py-0.5 rounded font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
+                                {isEn ? 'Free' : 'رایگان'}
+                              </span>
+                              <span className="text-[8px] text-slate-400">{isEn ? 'Text Box' : 'کادر متنی'}</span>
+                            </div>
+
+                            <div
+                              className={`w-full h-10 px-2 py-1 rounded flex items-center justify-center text-[8.5px] leading-tight text-center pointer-events-none ${
+                                boxPreset.borderStyle === 'dashed-gold'
+                                  ? 'border-2 border-dashed border-amber-600/70 bg-amber-50/40 text-amber-900'
+                                  : boxPreset.borderStyle === 'double-formal'
+                                    ? 'border-[3px] border-double border-[#0F1E3D]/70 bg-slate-50 text-[#0F1E3D]'
+                                    : 'border-2 border-[#0F1E3D]/70 bg-slate-50 text-[#0F1E3D]'
+                              }`}
+                            >
+                              <span className="line-clamp-2">
+                                {(isEn ? boxPreset.labelEn : boxPreset.labelFa).split('\n')[0]}
+                              </span>
+                            </div>
+
+                            <span className="truncate w-full text-center text-slate-800 dark:text-slate-100">
+                              {(isEn ? boxPreset.labelEn : boxPreset.labelFa).split('\n')[0].slice(0, 22)}
+                            </span>
+                          </button>
+                        ))}
+
+                        {/* 7. Solid & Dashed Divider Lines */}
+                        {unifiedAssets.lines.map((lp) => (
+                          <button
+                            key={lp.id}
+                            type="button"
+                            data-testid={`divider-line-btn-${lp.id}`}
+                            onClick={() => handleInsertLineDivider(lp.style, lp.defaultColor)}
+                            className="p-2 rounded-xl border bg-white dark:bg-[#0E1525] border-slate-200 dark:border-slate-700 hover:border-[#0F1E3D] text-[9.5px] font-bold flex flex-col items-center justify-between gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <div className="w-full flex items-center justify-between text-[8.5px]">
+                              <span className="px-1.5 py-0.5 rounded font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
+                                {isEn ? 'Free' : 'رایگان'}
+                              </span>
+                              <span className="text-[8px] text-slate-400">{isEn ? 'Divider' : 'خط'}</span>
+                            </div>
+
+                            <div className="w-full h-10 flex items-center justify-center px-2 pointer-events-none">
+                              <div
+                                className="w-full"
+                                style={{
+                                  borderTop:
+                                    lp.style === 'dashed'
+                                      ? `2px dashed ${customStampHex || lp.defaultColor}`
+                                      : `2px solid ${customStampHex || lp.defaultColor}`,
+                                }}
+                              />
+                            </div>
+
+                            <span className="truncate w-full text-center text-slate-800 dark:text-slate-100">
+                              {isEn ? lp.labelEn : lp.labelFa}
+                            </span>
+                          </button>
+                        ))}
                       </div>
 
-                      {/* Subsection 3: Editable Boxed Text Frames ("کادری که توش نوشته بیاری") */}
-                      <div className="rounded-xl bg-slate-50/90 dark:bg-[#0E1525] border border-slate-200 dark:border-slate-800 p-3 space-y-2.5">
-                        <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[#0F1E3D] dark:text-white">
-                          <span className="flex items-center gap-1.5">
-                            <SquarePen className="w-4 h-4 text-blue-600 dark:text-sky-400" />
-                            <span>
-                              {isEn
-                                ? 'Editable Text Boxes & Callouts'
-                                : 'برچسب‌ها و کادرهای متنی قابل ویرایش'}
-                            </span>
-                          </span>
+                      {unifiedAssets.totalCount === 0 && (
+                        <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-5 text-center text-xs text-slate-500">
+                          {isEn ? 'No matching stamps or headers found.' : 'موردی با این فیلتر یافت نشد.'}
                         </div>
+                      )}
 
-                        {/* Border Style Selector */}
+                      {/* Custom Editable Box Composer */}
+                      <div className="rounded-xl bg-slate-50/90 dark:bg-[#0E1525] border border-slate-200 dark:border-slate-800 p-3 space-y-2.5">
+                        <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#0F1E3D] dark:text-white">
+                          <SquarePen className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                          <span>
+                            {isEn ? 'Custom Editable Text Box' : 'ساخت کادر متنی قابل ویرایش'}
+                          </span>
+                        </span>
+
                         <div className="flex items-center gap-1 text-[10px] font-bold">
                           {(
                             [
@@ -3075,25 +3425,7 @@ export const ContractStudio: React.FC = () => {
                           ))}
                         </div>
 
-                        {/* 4 Instant Ready-Made Editable Box Templates */}
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {EDITABLE_BOX_PRESETS.map((boxPreset) => (
-                            <button
-                              key={boxPreset.id}
-                              type="button"
-                              onClick={() => handleInsertEditableBoxPreset(boxPreset)}
-                              className="px-2 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] hover:border-[#0F1E3D] text-[10px] font-bold text-slate-800 dark:text-slate-100 text-start cursor-pointer truncate"
-                            >
-                              +{' '}
-                              {(isEn ? boxPreset.labelEn : boxPreset.labelFa)
-                                .split('\n')[0]
-                                .slice(0, 26)}
-                            </button>
-                          ))}
-                        </div>
-
-                        {/* Custom Editable Text Box Input */}
-                        <div className="flex items-center gap-1.5 pt-0.5">
+                        <div className="flex items-center gap-1.5">
                           <input
                             type="text"
                             value={customStampText}
@@ -3101,7 +3433,7 @@ export const ContractStudio: React.FC = () => {
                             placeholder={
                               isEn
                                 ? 'Type note/box text to drop on sheet...'
-                                : 'متن کادر دلخواه را بنویسید (قابل ویرایش روی برگه)...'
+                                : 'متن کادر دلخواه را بنویسید...'
                             }
                             className="flex-1 min-w-0 min-h-[38px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                           />

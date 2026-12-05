@@ -53,6 +53,7 @@ const CORE_TEMPLATES: ContractTemplate[] = [
   {
     id: 'vehicle-sale',
     category: 'legal',
+    isPopular: true,
     title: 'مبایعه‌نامه خودرو و کالا',
     subtitle: 'ثبت شماره پلاک، شاسی، ثمن معامله، مهلت تعویض پلاک و تضامین',
     partyOneRole: 'فروشنده',
@@ -80,6 +81,7 @@ const CORE_TEMPLATES: ContractTemplate[] = [
   {
     id: 'promissory-undertaking',
     category: 'legal',
+    isPopular: true,
     title: 'تعهدنامه عادی و مالی',
     subtitle: 'مناسب تعهد بازپرداخت بدهی، حسن انجام تعهد و تاییدیه رسمی',
     partyOneRole: 'متعهد',
@@ -157,6 +159,7 @@ const CORE_TEMPLATES: ContractTemplate[] = [
   {
     id: 'employment-internship',
     category: 'business',
+    isPopular: true,
     title: 'قرارداد استخدام و کارآموزی',
     subtitle: 'تنظیم عنوان شغلی، ساعات کار، حقوق و مزایا، بیمه و شرایط خاتمه همکاری',
     partyOneRole: 'کارفرما',
@@ -379,10 +382,10 @@ export const DEFAULT_PLANS: SubscriptionPlan[] = [
     recommended: true,
     features: [
       'تمامی امکانات پرو + قراردادهای تخصصی مشارکت، پیمانکاری و نرم‌افزار',
-      'دستیار حقوقی هوش مصنوعی (بررسی ریسک، خلاصه و نگارش بند اختصاصی)',
-      'رزومه‌ساز نامحدود بدون هیچ برندینگ یا واترمارک + ۸ قالب VIP + بهینه‌ساز متنی AI',
+      'دستیار حقوقی هوش مصنوعی و بهینه‌ساز متنی رزومه (به‌زودی در اولترا)',
+      'رزومه‌ساز نامحدود بدون هیچ برندینگ یا واترمارک + ۸ قالب VIP رنگی',
       'واترمارک سفارشی ۳ حالته (مورب، شبکه‌ای و لوگوی برند) + بارکد QR اصالت سند',
-      'بانک پروفایل مشتریان (ذخیره و پر کردن خودکار مشخصات طرفین با یک کلیک)',
+      'آپلود تصویر و مهر آماده از گالری + قاب‌های طلایی و تشریفاتی اولترا',
       'پشتیبانی ویژه VIP تلفنی و تلگرام + به‌روزرسانی‌های دائمی',
     ],
   },
@@ -413,4 +416,5 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   paymentCardHolder: 'یونس حیاتی — دسکو پلاس',
   enamadCode: '',
   samandehiCode: '',
+  popularToolIds: ['receipt', 'invoice', 'resume-builder'],
 };

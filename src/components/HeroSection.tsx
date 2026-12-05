@@ -13,6 +13,7 @@ import {
 import { useSanadino } from '../context/SanadinoContext';
 import { DEFAULT_HERO_SLIDES } from '../data/defaultData';
 import { UtilityToolId } from '../types/sanadino';
+import { formatLocaleDigits } from '../utils/numberToPersianWords';
 
 type QuickActionItem =
   | { kind: 'template'; id: string; labelFa: string; labelEn: string }
@@ -53,7 +54,7 @@ const QUICK_FINDER_GROUPS: {
 ];
 
 export const HeroSection: React.FC = () => {
-  const { settings, lang, navigateTo, openTemplateInStudio } = useSanadino();
+  const { settings, lang, templates, navigateTo, openTemplateInStudio } = useSanadino();
   const isEn = lang === 'en';
 
   const slides =
@@ -159,8 +160,8 @@ export const HeroSection: React.FC = () => {
 
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed mb-6 max-w-xl">
               {isEn
-                ? 'Customize 29 legal, freelance, and corporate templates on a live desk, issue itemized invoices, or build ATS-ready bilingual resumes with AI.'
-                : '۲۹ قالب حقوقی، ملکی و فریلنسری را روی میز کار واقعی ویرایش کنید، فاکتور و رسید رسمی صادر نمایید یا رزومه استاندارد ATS با هوش مصنوعی بسازید.'}
+                ? `Customize ${templates.length} legal, freelance, and corporate templates on a live desk, issue itemized invoices, or build ATS-ready bilingual resumes.`
+                : `${formatLocaleDigits(templates.length, lang)} قالب حقوقی، ملکی و فریلنسری را روی میز کار واقعی ویرایش کنید، فاکتور و رسید رسمی صادر نمایید یا رزومه استاندارد ATS بسازید.`}
             </p>
 
             <div className="flex flex-wrap items-center gap-3 mb-6">

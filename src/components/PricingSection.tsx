@@ -28,8 +28,8 @@ export const PricingSection: React.FC = () => {
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5">
               {isEn
-                ? 'All calculators are free. Upgrade to Pro or Ultra for unlimited watermark-free exports, VIP resumes, AI tools & Client Vault.'
-                : 'تمامی ماشین‌حساب‌ها رایگان هستند. با اشتراک پرو یا اولترا به خروجی نامحدود بدون واترمارک، رزومه حرفه‌ای، دستیار هوشمند AI و بانک مشتریان دسترسی دارید.'}
+                ? 'All calculators are free. Upgrade to Pro or Ultra for unlimited watermark-free exports, VIP resumes & interactive watermarks (AI tools coming soon).'
+                : 'تمامی ماشین‌حساب‌ها رایگان هستند. با اشتراک پرو یا اولترا به خروجی نامحدود بدون واترمارک، رزومه حرفه‌ای و ابزارهای پیشرفته اسناد دسترسی دارید (دستیار AI به‌زودی).'}
             </p>
           </div>
 
@@ -160,8 +160,8 @@ export const PricingSection: React.FC = () => {
                       <span>
                         {isUltra
                           ? isEn
-                            ? 'Unlimited VIP Resumes (ZERO Branding) + AI Polisher & Legal Assistant + Client Vault'
-                            : 'رزومه‌ساز نامحدود با ۸ قالب VIP (بدون هیچ برندینگ) + هوش مصنوعی و بانک مشتریان'
+                            ? 'Unlimited VIP Resumes (ZERO Branding) + QR Verification (AI Polisher Coming Soon)'
+                            : 'رزومه‌ساز نامحدود با ۸ قالب VIP (بدون هیچ برندینگ) + تایید QR (دستیار AI به‌زودی)'
                           : isEn
                             ? '3 Clean Resumes/month + Unlimited Pro Invoices & 3-Mode Watermark'
                             : 'ساخت ۳ رزومه حرفه‌ای در ماه + فاکتور و رسید نامحدود + واترمارک ۳ حالته'}

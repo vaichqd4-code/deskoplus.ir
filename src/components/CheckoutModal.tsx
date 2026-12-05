@@ -137,8 +137,8 @@ export const CheckoutModal: React.FC = () => {
                     <span>
                       {checkoutTarget.type === 'single_resume'
                         ? isEn
-                          ? 'Best Value: Ultra Unlimited Resumes + AI'
-                          : 'پیشنهاد ویژه: اشتراک اولترا (رزومه نامحدود + AI)'
+                          ? 'Best Value: Ultra Unlimited Resumes (Zero Branding)'
+                          : 'پیشنهاد ویژه: اشتراک اولترا (رزومه نامحدود بدون برندینگ)'
                         : isEn
                           ? 'Smart Upgrade: Pro 3-Month Pass'
                           : 'پیشنهاد هوشمند: اشتراک ۳ ماهه پرو'}
@@ -157,8 +157,8 @@ export const CheckoutModal: React.FC = () => {
                 <p className="text-[11px] text-slate-600 dark:text-slate-300">
                   {checkoutTarget.type === 'single_resume'
                     ? isEn
-                      ? 'Ultra unlocks unlimited branding-free resumes, all 8 VIP colorful templates, and AI Resume Polisher for 90 days.'
-                      : 'با پلن اولترا رزومه نامحدود و کاملاً بدون نام دسکو پلاس + ۸ قالب VIP و بهینه‌سازی هوش مصنوعی را تا ۳ ماه دارید.'
+                      ? 'Ultra unlocks unlimited branding-free resumes and all 10 designer templates (5 VIP) for 90 days (AI Polisher coming soon).'
+                      : 'با پلن اولترا رزومه نامحدود و کاملاً بدون نام دسکو پلاس + هر ۱۰ قالب گرافیکی (۵ طرح VIP) را تا ۳ ماه دارید (دستیار AI به‌زودی فعال می‌شود).'
                     : isEn
                       ? 'Unlock ALL 29 contracts and unlimited invoices/receipts for 3 months instead of paying once.'
                       : 'با اشتراک پرو به جای پرداخت تکی، تمام قراردادها و خروجی فاکتور و رسید را تا ۳ ماه نامحدود و بدون واترمارک دریافت کنید.'}

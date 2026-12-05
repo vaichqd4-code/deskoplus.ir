@@ -14,7 +14,7 @@ const ArticleCoverVisual: React.FC<{ post: BlogPost }> = ({ post }) => {
         <img
           src={post.coverImage}
           alt={post.title}
-          loading="eager"
+          loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
           draggable={false}
@@ -70,7 +70,7 @@ export const BlogCarousel: React.FC = () => {
     return () => window.removeEventListener('resize', measure);
   }, [blogPosts.length, lang]);
 
-  // Smooth continuous auto-glide loop (pauses on hover, touch, or drag)
+  // Smooth continuous auto-glide loop (pauses off-screen, on hover, touch, or drag)
   useEffect(() => {
     const prefersReduced =
       typeof window !== 'undefined' &&
@@ -78,6 +78,7 @@ export const BlogCarousel: React.FC = () => {
     if (prefersReduced || blogPosts.length === 0) return;
 
     let rafId = 0;
+    let isVisible = true;
     let lastTs = performance.now();
     const speedPxPerSec = 28; // calm readable glide
 
@@ -86,18 +87,53 @@ export const BlogCarousel: React.FC = () => {
       lastTs = ts;
 
       const halfW = halfWidthRef.current;
-      if (!isPausedRef.current && !dragStateRef.current.active && halfW > 0 && trackRef.current) {
+      if (
+        isVisible &&
+        !document.hidden &&
+        !isPausedRef.current &&
+        !dragStateRef.current.active &&
+        halfW > 0 &&
+        trackRef.current
+      ) {
         offsetRef.current += speedPxPerSec * dt;
         if (offsetRef.current >= halfW) {
           offsetRef.current -= halfW;
         }
         trackRef.current.style.transform = `translate3d(-${offsetRef.current.toFixed(2)}px, 0, 0)`;
       }
-      rafId = requestAnimationFrame(step);
+      if (isVisible) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        rafId = 0;
+      }
     };
 
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
+    const startLoop = () => {
+      if (!rafId) {
+        lastTs = performance.now();
+        rafId = requestAnimationFrame(step);
+      }
+    };
+
+    let io: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined' && viewportRef.current) {
+      io = new IntersectionObserver(
+        (entries) => {
+          const visibleNow = entries.some((e) => e.isIntersecting);
+          isVisible = visibleNow;
+          if (visibleNow) startLoop();
+        },
+        { threshold: 0.05 }
+      );
+      io.observe(viewportRef.current);
+    } else {
+      startLoop();
+    }
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      io?.disconnect();
+    };
   }, [blogPosts.length]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {

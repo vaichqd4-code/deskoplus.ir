@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, Printer, X } from 'lucide-react';
 import { useSanadino } from '../context/SanadinoContext';
 import { PaperOrientation, PaperSize } from '../types/sanadino';
@@ -83,6 +83,22 @@ export const PrintSettingsModal: React.FC = () => {
   const previewSheetRef = useRef<HTMLDivElement | null>(null);
   const [isPrinting, setIsPrinting] = useState(false);
 
+  useEffect(() => {
+    if (!isPrintModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPrintModalOpen(false);
+      }
+    };
+    const onHashChange = () => setPrintModalOpen(false);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, [isPrintModalOpen, setPrintModalOpen]);
+
   if (!isPrintModalOpen || !printPortalState) return null;
 
   const updateState = <K extends keyof typeof printPortalState>(
@@ -107,7 +123,8 @@ export const PrintSettingsModal: React.FC = () => {
       styleEl.id = styleId;
       document.head.appendChild(styleEl);
     }
-    styleEl.textContent = `@media print { @page { size: ${widthMm}mm ${heightMm}mm; margin: 6mm; } }`;
+    const orientToken = printPortalState.orientation === 'landscape' ? ' landscape' : '';
+    styleEl.textContent = `@media print { @page { size: ${widthMm}mm ${heightMm}mm${orientToken}; margin: 5mm; } }`;
 
     setTimeout(() => {
       setIsPrinting(false);
@@ -138,6 +155,9 @@ export const PrintSettingsModal: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Print & Printer Setup' : 'تنظیمات چاپ و پرینتر'}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setPrintModalOpen(false);
+      }}
     >
       <div className="w-full max-w-5xl max-h-[92vh] rounded-3xl bg-white dark:bg-[#131B2E] border border-slate-200 dark:border-[#1E3A6E] shadow-2xl flex flex-col overflow-hidden">
         <div className="bg-[#0F1E3D] text-white px-5 py-4 flex items-center justify-between shrink-0">

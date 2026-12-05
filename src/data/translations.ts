@@ -879,6 +879,54 @@ const BLOG_EN_MAP: Record<string, BlogEnItem> = {
       'Section 3 — Broker Fees & Mutual Release: Address real-estate agency fee settlements clearly and include mutual witness-signed release clauses.',
     ],
   },
+  'ats-resume-writing-guide-1405': {
+    title: 'Complete ATS-Ready Resume Writing Guide for 1405 Hiring Pipelines',
+    excerpt: 'How Applicant Tracking Systems parse resumes, quantifiable achievement bullets, QR portfolio links, and key differences between Persian RTL and English LTR CVs.',
+    category: 'Business & HR',
+    readTime: '14 min read',
+    date: 'Apr 07, 2026',
+    contentParagraphs: [
+      'Section 1 — Why ATS Rejects 90% of Unstructured Resumes: Automated recruiting software strips visual tables and star ratings; clean selectable text and role-matched keywords dramatically improve ranking.',
+      'Section 2 — Achievement-Focused Bullets & Structure: Pair an executive summary with reverse-chronological roles featuring measurable percentages and revenue or efficiency metrics.',
+      'Section 3 — Bilingual Formatting & Portfolio QR: Tailor Persian RTL vs. international English LTR conventions cleanly and include a scannable QR link to live work samples.',
+    ],
+  },
+  'freelance-proforma-invoice-and-receipt-1405': {
+    title: 'Complete Guide to Freelance Proforma Invoices, VAT & Official Receipts (1405)',
+    excerpt: 'Proforma vs. final invoice rules, proper discount-before-10%-VAT sequencing, mobile POS receipts, and milestone prepayment terms for freelancers.',
+    category: 'Admin & Finance',
+    readTime: '13 min read',
+    date: 'Apr 06, 2026',
+    contentParagraphs: [
+      'Section 1 — Start Every Project with a Clear Proforma: Itemizing design, hosting, domain, and milestones eliminates scope arguments and locks down 50/50 or 40/30/30 payment triggers.',
+      'Section 2 — Accurate 10% VAT & Discount Order: Deduct agreed discounts from gross subtotals before applying 10% VAT so corporate accounting departments approve your invoice on first review.',
+      'Section 3 — Instant Mobile Payment Receipts: Issue compact vertical POS receipts with unique tracking IDs immediately after every transfer or installment.',
+    ],
+  },
+  'remote-work-and-source-code-handover-guide': {
+    title: 'Zero-to-One Guide for Remote Work Contracts & Source-Code Handover',
+    excerpt: 'Stopping scope creep, gating Git source-code IP transfer until final payment, NDA rules, approval windows, and remote online signing.',
+    category: 'Business & Freelance',
+    readTime: '15 min read',
+    date: 'Apr 05, 2026',
+    contentParagraphs: [
+      'Section 1 — Controlling Scope Creep & Revision Caps: Clearly distinguish minor bug fixes (up to two included rounds) from paid change requests outside the agreed SRS scope.',
+      'Section 2 — Conditional IP & Source-Code Transfer: Explicitly tie Git repository and editable design file ownership to 100% settlement of final milestone payments.',
+      'Section 3 — Remote Signing & Equipment Custody: Use digital touch-signature links across cities and pair laptop loans with serial-numbered custody agreements.',
+    ],
+  },
+  'official-letterhead-paper-sizes-and-digital-archive': {
+    title: 'Choosing Paper Sizes, Official Letterheads, Signatures & Digital Archiving',
+    excerpt: 'When to use A4 Portrait, A4 Landscape, A5, or A3, matching print color modes, comparing PDF vs. layered DOCX, and persistent browser archiving.',
+    category: 'Admin & Finance',
+    readTime: '13 min read',
+    date: 'Apr 05, 2026',
+    contentParagraphs: [
+      'Section 1 — Selecting Standard Paper Dimensions: Use A4 Portrait for formal letters and legal contracts, A4 Landscape for wide invoice tables, and compact A5 for field delivery slips.',
+      'Section 2 — Smart Auto-Fitting Letterheads & B&W Contrast: Ensure full-width headers shift content cleanly downward and preserve ink legibility when printing in grayscale.',
+      'Section 3 — PDF vs. Layered Word & Browser Archive: Export PDF for locked distribution, DOCX for offline Word edits, and pin long-term contracts inside IndexedDB.',
+    ],
+  },
 };
 
 export function localizeBlogPost(post: BlogPost, lang: LanguageMode): BlogPost {
@@ -918,7 +966,7 @@ const PLAN_EN_MAP: Record<string, PlanEnItem> = {
     badgeText: 'Best Value',
     features: [
       'Everything in Pro + Construction JV, NDA & Software Dev templates',
-      'AI Legal Assistant (risk review, summaries & clause drafting) + AI Resume Polisher',
+      'AI Legal Assistant & AI Resume Polisher (Coming Soon)',
       'Unlimited Branding-Free Resumes + all 8 VIP colorful templates',
       '3-Mode Custom Watermarks (Diagonal, Tiled, Brand Logo) + QR Verification',
       'Reusable Client Profiles Vault for 1-click contract autofill',

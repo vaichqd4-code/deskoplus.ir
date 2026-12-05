@@ -435,7 +435,7 @@
 
 @media print {
   @page {
-    margin: 8mm;
+    margin: 5mm;
   }
 
   * {
@@ -460,9 +460,20 @@
   }
 
   #print-portal-root .print-copy-page {
+    width: 100% !important;
+    display: flex !important;
+    justify-content: center !important;
+    align-items: flex-start !important;
+    overflow: visible !important;
     page-break-after: always;
     break-after: page;
     background: #ffffff !important;
+  }
+
+  #print-portal-root .print-copy-page > * {
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    box-shadow: none !important;
   }
 
   #print-portal-root .print-copy-page:last-child {

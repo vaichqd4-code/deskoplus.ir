@@ -7,20 +7,26 @@ import {
   CreditCard,
   Edit3,
   Headphones,
+  KeyRound,
+  Lock,
+  LogOut,
   Megaphone,
   Pin,
   Plus,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
   Users,
   X,
 } from 'lucide-react';
-import { DEFAULT_HERO_SLIDES } from '../data/defaultData';
+import { DEFAULT_HERO_SLIDES, DEFAULT_SITE_SETTINGS } from '../data/defaultData';
 import { useSanadino } from '../context/SanadinoContext';
 import { BlogPost, HeroSlide } from '../types/sanadino';
 import { formatNumberWithCommas, toPersianDigits } from '../utils/numberToPersianWords';
+import { isValidIranianPhone, normalizeIranianPhone } from '../utils/userAccountDb';
+import { UTILITY_CARDS } from './UtilitiesGrid';
 
 type AdminTab = 'banners' | 'blog' | 'plans' | 'subscribers' | 'sales' | 'support' | 'archives';
 
@@ -29,10 +35,15 @@ export const AdminPanelModal: React.FC = () => {
     lang,
     isAdminOpen,
     setAdminOpen,
+    isAdminAuthenticated,
+    verifyAdminPin,
+    logoutAdmin,
     settings,
     setSettings,
     templates,
     setTemplates,
+    toggleTemplatePopular,
+    toggleToolPopular,
     plans,
     setPlans,
     blogPosts,
@@ -42,17 +53,22 @@ export const AdminPanelModal: React.FC = () => {
     deleteSavedDocument,
     clearAllUserArchives,
     managedSubscribers,
+    allRegistryUsers,
     salesTransactions,
     updateSubscriberPlan,
+    resetUserResumeQuota,
     simulateExpireCurrentUser,
     resetAllDemoData,
     showToast,
   } = useSanadino();
 
   const isEn = lang === 'en';
-  const [activeTab, setActiveTab] = useState<AdminTab>('banners');
+  const [adminPinInput, setAdminPinInput] = useState('');
+  const [adminPinError, setAdminPinError] = useState('');
+  const [activeTab, setActiveTab] = useState<AdminTab>('subscribers');
   const [editingTemplateId, setEditingTemplateId] = useState<string>(templates[0]?.id ?? '');
   const [subSearch, setSubSearch] = useState('');
+  const [subPlanFilter, setSubPlanFilter] = useState<'all' | 'free' | 'pro' | 'ultra'>('all');
   const [newSubPhone, setNewSubPhone] = useState('');
   const [newSubPlan, setNewSubPlan] = useState<'pro' | 'ultra'>('pro');
   const [newSubDays, setNewSubDays] = useState<30 | 90>(90);
@@ -224,7 +240,126 @@ export const AdminPanelModal: React.FC = () => {
     showToast(isEn ? 'New article published to blog.' : 'مقاله جدید به وبلاگ اضافه شد.');
   };
 
+  const formatShortDate = (iso?: string | null) => {
+    if (!iso) return '—';
+    const ms = Date.parse(iso);
+    if (Number.isNaN(ms)) return '—';
+    try {
+      return new Date(ms).toLocaleDateString(isEn ? 'en-US' : 'fa-IR', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      });
+    } catch {
+      return '—';
+    }
+  };
+
+  if (!isAdminAuthenticated) {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs no-print"
+        role="dialog"
+        aria-modal="true"
+        data-testid="admin-auth-gate"
+        aria-label={isEn ? 'Admin Authentication Required' : 'احراز هویت پنل مدیریت'}
+      >
+        <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#131B2E] border border-slate-200 dark:border-[#1E3A6E] shadow-2xl overflow-hidden">
+          <div className="bg-[#0F1E3D] text-white px-5 py-4 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <Lock className="w-5 h-5 text-amber-300" />
+              <h2 className="text-base font-extrabold">
+                {isEn ? 'Protected Admin Console (/admin)' : 'ورود به پنل مدیریت دسکو پلاس'}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={handleCloseAdmin}
+              aria-label={isEn ? 'Close' : 'بستن'}
+              className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (verifyAdminPin(adminPinInput)) {
+                setAdminPinError('');
+                setAdminPinInput('');
+                showToast(isEn ? 'Admin authenticated.' : 'ورود به پنل مدیریت با موفقیت انجام شد.');
+              } else {
+                setAdminPinError(
+                  isEn
+                    ? 'Invalid admin passcode. Please try again.'
+                    : 'رمز عبور مدیریت نادرست است. مجدداً تلاش کنید.'
+                );
+              }
+            }}
+            className="p-6 space-y-4"
+          >
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {isEn
+                ? 'Enter the administrator passcode to access users, subscriptions, pricing, and blog controls.'
+                : 'برای مدیریت کاربران، اشتراک‌ها، قیمت پلن‌ها و انتشار مقالات وبلاگ، رمز پنل مدیریت را وارد کنید.'}
+            </p>
+
+            <div>
+              <label
+                htmlFor="admin-pin-input"
+                className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5"
+              >
+                {isEn ? 'Admin Passcode' : 'رمز عبور پنل مدیریت'}
+              </label>
+              <div className="relative">
+                <input
+                  id="admin-pin-input"
+                  data-testid="admin-pin-input"
+                  type="password"
+                  dir="ltr"
+                  autoFocus
+                  value={adminPinInput}
+                  onChange={(e) => {
+                    setAdminPinInput(e.target.value);
+                    if (adminPinError) setAdminPinError('');
+                  }}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] ps-3.5 pe-10 py-3 text-sm text-slate-900 dark:text-white tabular-nums focus:outline-none focus:border-[#0F1E3D]"
+                />
+                <KeyRound className="w-4 h-4 text-slate-400 absolute end-3 top-3.5" />
+              </div>
+              {adminPinError && (
+                <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5">{adminPinError}</p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="submit"
+                data-testid="admin-pin-submit"
+                className="btn-navy-tactile flex-1 text-white font-bold text-sm py-3 rounded-xl cursor-pointer"
+              >
+                {isEn ? 'Unlock Admin Panel' : 'تایید و ورود به پنل'}
+              </button>
+              <button
+                type="button"
+                onClick={handleCloseAdmin}
+                className="px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                {isEn ? 'Back' : 'بازگشت'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   const savedDocs = user?.savedDocs ?? [];
+  const popularToolSet = new Set(
+    settings.popularToolIds ?? DEFAULT_SITE_SETTINGS.popularToolIds ?? ['receipt', 'invoice', 'resume-builder']
+  );
 
   return (
     <div
@@ -239,33 +374,43 @@ export const AdminPanelModal: React.FC = () => {
             <ShieldCheck className="w-5 h-5 text-blue-300" />
             <div>
               <h2 className="text-base sm:text-lg font-extrabold">
-                {isEn ? 'DeskoPlus Hidden Admin Console' : 'پنل مدیریت مخفی دسکو پلاس (/admin)'}
+                {isEn ? 'DeskoPlus Admin Console' : 'پنل مدیریت دسکو پلاس (/admin)'}
               </h2>
               <p className="text-[11px] text-blue-200">
                 {isEn
                   ? 'All edits apply live across the platform and persist in browser storage'
-                  : 'تمام تغییرات بلافاصله در سایت اعمال و در حافظه مرورگر ذخیره می‌شوند'}
+                  : 'تمام تغییرات بلافاصله در سایت اعمال و در دیتابیس مرورگر ذخیره می‌شوند'}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleCloseAdmin}
-            aria-label={isEn ? 'Close admin panel' : 'بستن پنل مدیریت'}
-            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={logoutAdmin}
+              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Lock' : 'قفل پنل'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCloseAdmin}
+              aria-label={isEn ? 'Close admin panel' : 'بستن پنل مدیریت'}
+              className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Admin Tabs */}
         <div className="px-4 py-3 bg-slate-50 dark:bg-[#0D1322] border-b border-slate-200 dark:border-slate-800 flex flex-wrap gap-2">
           {[
-            { id: 'banners', label: isEn ? 'Hero Slides & Banners' : 'اسلایدهای هیرو و بنرها', icon: Megaphone },
+            { id: 'subscribers', label: isEn ? 'All Users & Plans' : 'کاربران و اشتراک‌ها', icon: Users },
+            { id: 'plans', label: isEn ? 'Pricing & Popularity' : 'قیمت‌گذاری و پرطرفدارها', icon: CreditCard },
             { id: 'blog', label: isEn ? 'Blog Articles' : 'مدیریت وبلاگ', icon: BookOpen },
-            { id: 'plans', label: isEn ? 'Plans & Templates' : 'پلن‌ها و قیمت اسناد', icon: CreditCard },
-            { id: 'subscribers', label: isEn ? 'Subscribers' : 'مدیریت اشتراک‌ها', icon: Users },
+            { id: 'banners', label: isEn ? 'Hero Slides & Banners' : 'اسلایدهای هیرو و بنرها', icon: Megaphone },
             { id: 'sales', label: isEn ? 'Sales Ledger' : 'گزارش فروش', icon: BarChart3 },
             { id: 'support', label: isEn ? 'Support, Card & Trust' : 'پشتیبانی، شماره کارت و نمادها', icon: Headphones },
             { id: 'archives', label: isEn ? 'User Archives' : 'بایگانی اسناد', icon: Archive },
@@ -546,19 +691,29 @@ export const AdminPanelModal: React.FC = () => {
                   </select>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input
                     type="text"
                     value={blogExcerpt}
                     onChange={(e) => setBlogExcerpt(e.target.value)}
                     placeholder={isEn ? 'Short SEO summary (Meta Description)' : 'خلاصه کوتاه مقاله برای سئو'}
-                    className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2 text-xs"
+                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2 text-xs"
                   />
-                  <label className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 bg-white dark:bg-[#131B2E] px-3 py-2 text-xs font-semibold cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{isEn ? 'Upload Cover Image' : 'آپلود تصویر کاور'}</span>
-                    <input type="file" accept="image/*" onChange={handleBlogCoverUpload} className="sr-only" />
-                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={blogCover}
+                      onChange={(e) => setBlogCover(e.target.value)}
+                      placeholder="/images/blog/... or https://..."
+                      className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2 text-xs"
+                    />
+                    <label className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 bg-white dark:bg-[#131B2E] px-3 py-2 text-xs font-semibold cursor-pointer shrink-0">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Upload' : 'آپلود'}</span>
+                      <input type="file" accept="image/*" onChange={handleBlogCoverUpload} className="sr-only" />
+                    </label>
+                  </div>
                 </div>
 
                 <textarea
@@ -798,6 +953,84 @@ export const AdminPanelModal: React.FC = () => {
                   />
                 </div>
               )}
+
+              {/* Popularity Controls ("پرطرفدار") for Contract Templates & Utility Tools */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#0F1E3D] dark:text-white flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-amber-500" />
+                    <span>
+                      {isEn
+                        ? 'Popular («پرطرفدار») Badges & Priority Sorting'
+                        : 'مدیریت نشان «پرطرفدار» قالب‌ها و ابزارک‌ها'}
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {isEn
+                      ? 'Items marked Popular automatically sort first and appear in Popular tabs across the site.'
+                      : 'موارد فعال به‌صورت زنده در ابتدای لیست‌ها قرار گرفته و در فیلتر «پرطرفدارها» نمایش داده می‌شوند.'}
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    {isEn ? 'Utility Tools & Resume Builder' : 'ابزارک‌های کاربردی و رزومه‌ساز'}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { id: 'resume-builder', label: isEn ? 'Pro Resume Builder' : 'رزومه‌ساز پیشرفته' },
+                      ...UTILITY_CARDS.map((u) => ({
+                        id: u.id,
+                        label: isEn ? u.titleEn : u.titleFa.split(' (')[0],
+                      })),
+                    ].map((item) => {
+                      const active = popularToolSet.has(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          data-testid={`admin-toggle-popular-tool-${item.id}`}
+                          onClick={() => toggleToolPopular(item.id)}
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-colors flex items-center gap-1.5 cursor-pointer ${
+                            active
+                              ? 'bg-amber-500/15 border-amber-500 text-amber-800 dark:text-amber-300'
+                              : 'bg-slate-50 dark:bg-[#0D1322] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <Sparkles className={`w-3 h-3 ${active ? 'text-amber-500' : 'text-slate-400'}`} />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    {isEn ? 'Contract Templates' : 'قالب‌های قرارداد و اسناد'}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto p-0.5">
+                    {templates.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        data-testid={`admin-toggle-popular-tpl-${tpl.id}`}
+                        onClick={() => toggleTemplatePopular(tpl.id)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors flex items-center gap-1 cursor-pointer ${
+                          tpl.isPopular
+                            ? 'bg-amber-500/15 border-amber-500 text-amber-800 dark:text-amber-300'
+                            : 'bg-slate-50 dark:bg-[#0D1322] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <Sparkles
+                          className={`w-3 h-3 ${tpl.isPopular ? 'text-amber-500' : 'text-slate-400'}`}
+                        />
+                        <span>{tpl.title}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
@@ -1014,22 +1247,62 @@ export const AdminPanelModal: React.FC = () => {
               )}
             </div>
           )}
-          {/* TAB: Subscribers Management & Expiration Simulator */}
+          {/* TAB: Persistent Users & Automated Subscriptions Management */}
           {activeTab === 'subscribers' && (
             <div className="space-y-5">
+              {/* Summary Counters */}
+              <div className="grid grid-cols-3 gap-3">
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 bg-slate-50/70 dark:bg-[#0D1322]">
+                  <p className="text-[11px] text-slate-500">
+                    {isEn ? 'Registered Users' : 'کل کاربران ثبت‌نامی'}
+                  </p>
+                  <p className="text-xl font-black text-[#0F1E3D] dark:text-white tabular-nums mt-0.5">
+                    {isEn ? allRegistryUsers.length : toPersianDigits(allRegistryUsers.length)}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 bg-slate-50/70 dark:bg-[#0D1322]">
+                  <p className="text-[11px] text-slate-500">
+                    {isEn ? 'Active Paid (Pro/Ultra)' : 'اشتراک فعال پرو / اولترا'}
+                  </p>
+                  <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
+                    {isEn
+                      ? allRegistryUsers.filter((u) => u.plan !== 'free').length
+                      : toPersianDigits(allRegistryUsers.filter((u) => u.plan !== 'free').length)}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 bg-slate-50/70 dark:bg-[#0D1322]">
+                  <p className="text-[11px] text-slate-500">
+                    {isEn ? 'Free Tier Users' : 'کاربران سطح رایگان'}
+                  </p>
+                  <p className="text-xl font-black text-slate-700 dark:text-slate-300 tabular-nums mt-0.5">
+                    {isEn
+                      ? allRegistryUsers.filter((u) => u.plan === 'free').length
+                      : toPersianDigits(allRegistryUsers.filter((u) => u.plan === 'free').length)}
+                  </p>
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 bg-slate-50/80 dark:bg-[#0D1322]">
                 <div>
                   <h3 className="text-sm font-extrabold text-[#0F1E3D] dark:text-white">
-                    {isEn ? 'Subscribers & Automated Expiry Engine' : 'مدیریت مشترکین و موتور انقضای خودکار'}
+                    {isEn ? 'Automated Expiration Engine' : 'موتور انقضای خودکار و وضعیت نشست فعلی'}
                   </h3>
                   <p className="text-[11px] text-slate-500">
                     {isEn
-                      ? 'Assign Pro/Ultra passes for 30 or 90 days or test automatic expiration downgrade.'
-                      : 'تغییر دستی پلن ۳۰ یا ۹۰ روزه کاربران یا شبیه‌سازی انقضای خودکار حساب فعلی.'}
+                      ? 'Assign 30d/90d passes or immediately expire any account.'
+                      : 'تغییر پلن ۳۰/۹۰ روزه، تمدید زمان، یا تست انقضای آنی نشست فعلی.'}
                   </p>
+                  {user && (
+                    <p className="text-[11px] font-bold text-blue-700 dark:text-sky-300 mt-1 tabular-nums">
+                      {isEn
+                        ? `Current Session (${user.phoneOrEmail}): ${user.plan.toUpperCase()}`
+                        : `نشست فعلی (${user.phoneOrEmail}): پلن ${user.plan === 'ultra' ? 'اولترا' : user.plan === 'pro' ? 'پرو' : 'رایگان'}`}
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"
+                  data-testid="admin-simulate-expiry-btn"
                   onClick={simulateExpireCurrentUser}
                   className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-xs font-bold cursor-pointer"
                 >
@@ -1040,18 +1313,20 @@ export const AdminPanelModal: React.FC = () => {
                 </button>
               </div>
 
-              {/* Grant / Add Subscriber */}
+              {/* Grant / Add Subscriber by Mobile Number */}
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
                 <h4 className="text-xs font-extrabold text-slate-800 dark:text-white">
-                  {isEn ? 'Activate / Update User Subscription' : 'فعال‌سازی یا تغییر اشتراک کاربر'}
+                  {isEn ? 'Activate Subscription by Mobile Phone' : 'فعال‌سازی یا ثبت اشتراک با شماره موبایل'}
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="tel"
+                    dir="ltr"
                     value={newSubPhone}
                     onChange={(e) => setNewSubPhone(e.target.value)}
-                    placeholder={isEn ? 'Phone or Email (e.g. 0912...)' : 'شماره موبایل یا ایمیل'}
-                    className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
+                    placeholder="09121234567"
+                    className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs tabular-nums"
                   />
                   <select
                     value={newSubPlan}
@@ -1075,8 +1350,16 @@ export const AdminPanelModal: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        if (!newSubPhone.trim()) return;
-                        updateSubscriberPlan(newSubPhone.trim(), newSubPlan, newSubDays);
+                        const norm = normalizeIranianPhone(newSubPhone);
+                        if (!isValidIranianPhone(norm)) {
+                          showToast(
+                            isEn
+                              ? 'Enter a valid 11-digit mobile number starting with 09.'
+                              : 'شماره موبایل معتبر ۱۱ رقمی (شروع با ۰۹) وارد کنید.'
+                          );
+                          return;
+                        }
+                        updateSubscriberPlan(norm, newSubPlan, newSubDays);
                         setNewSubPhone('');
                         showToast(
                           isEn ? 'Subscriber plan updated.' : 'اشتراک کاربر با موفقیت اعمال شد.'
@@ -1090,76 +1373,209 @@ export const AdminPanelModal: React.FC = () => {
                 </div>
               </div>
 
-              {/* Filter & Subscribers List */}
+              {/* Filter & Persistent Users Registry Table */}
               <div className="space-y-3">
-                <input
-                  type="text"
-                  value={subSearch}
-                  onChange={(e) => setSubSearch(e.target.value)}
-                  placeholder={isEn ? 'Search by phone or name...' : 'جستجو بر اساس شماره یا نام...'}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={subSearch}
+                    onChange={(e) => setSubSearch(e.target.value)}
+                    placeholder={isEn ? 'Search by phone or name...' : 'جستجو با شماره موبایل یا نام...'}
+                    className="flex-1 min-w-[200px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
+                  />
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        { id: 'all', label: isEn ? 'All' : 'همه' },
+                        { id: 'free', label: isEn ? 'Free' : 'رایگان' },
+                        { id: 'pro', label: isEn ? 'Pro' : 'پرو' },
+                        { id: 'ultra', label: isEn ? 'Ultra' : 'اولترا' },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setSubPlanFilter(f.id)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                          subPlanFilter === f.id
+                            ? 'bg-[#0F1E3D] text-white border-[#0F1E3D]'
+                            : 'bg-white dark:bg-[#0D1322] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-                <div className="space-y-2">
-                  {managedSubscribers
-                    .filter((s) => {
-                      const q = subSearch.trim().toLowerCase();
-                      if (!q) return true;
-                      return (
-                        s.phoneOrEmail.toLowerCase().includes(q) ||
-                        s.fullName.toLowerCase().includes(q)
-                      );
-                    })
-                    .map((sub) => {
-                      const expMs = Date.parse(sub.planExpiresAt);
-                      const remDays =
-                        sub.plan === 'free' || Number.isNaN(expMs)
-                          ? 0
-                          : Math.max(0, Math.ceil((expMs - Date.now()) / (24 * 3600 * 1000)));
-                      return (
-                        <div
-                          key={sub.id}
-                          className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
-                        >
-                          <div>
-                            <p className="font-bold text-slate-900 dark:text-white">
-                              {sub.fullName} ·{' '}
-                              <span className="font-mono text-slate-500">{sub.phoneOrEmail}</span>
-                            </p>
-                            <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">
-                              {isEn ? 'Remaining:' : 'اعتبار باقی‌مانده:'}{' '}
-                              {sub.plan === 'free'
-                                ? isEn
-                                  ? 'Expired / Free'
-                                  : 'منقضی / رایگان'
-                                : isEn
-                                  ? `${remDays} days`
-                                  : `${toPersianDigits(remDays)} روز`}{' '}
-                              · {isEn ? 'Spent:' : 'جمع خرید:'}{' '}
-                              {formatNumberWithCommas(sub.totalSpentToman, !isEn)}{' '}
-                              {isEn ? 'T' : 'تومان'}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-1.5">
-                            {(['free', 'pro', 'ultra'] as const).map((tier) => (
-                              <button
-                                key={tier}
-                                type="button"
-                                onClick={() => updateSubscriberPlan(sub.phoneOrEmail, tier, 90)}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase cursor-pointer border ${
-                                  sub.plan === tier
-                                    ? 'bg-[#0F1E3D] text-white border-[#0F1E3D]'
-                                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                                }`}
-                              >
-                                {tier}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })}
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+                  <table className="w-full text-xs text-start border-collapse min-w-[740px]">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-[#0D1322] border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                        <th className="py-2.5 px-3 text-start font-bold">
+                          {isEn ? 'Mobile & User' : 'موبایل و نام کاربر'}
+                        </th>
+                        <th className="py-2.5 px-2.5 text-center font-bold">
+                          {isEn ? 'Plan' : 'پلن فعال'}
+                        </th>
+                        <th className="py-2.5 px-2.5 text-center font-bold">
+                          {isEn ? 'Joined' : 'عضویت'}
+                        </th>
+                        <th className="py-2.5 px-2.5 text-center font-bold">
+                          {isEn ? 'Expiry / Remaining' : 'خرید / انقضا'}
+                        </th>
+                        <th className="py-2.5 px-2.5 text-center font-bold">
+                          {isEn ? 'Docs / Resumes' : 'اسناد / رزومه'}
+                        </th>
+                        <th className="py-2.5 px-3 text-end font-bold">
+                          {isEn ? 'Quick Actions' : 'عملیات سریع'}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {allRegistryUsers
+                        .filter((u) => {
+                          if (subPlanFilter !== 'all' && u.plan !== subPlanFilter) return false;
+                          const q = subSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            u.phone.toLowerCase().includes(q) ||
+                            u.fullName.toLowerCase().includes(q)
+                          );
+                        })
+                        .map((u) => {
+                          const expMs = u.planExpiresAt ? Date.parse(u.planExpiresAt) : NaN;
+                          const remDays =
+                            u.plan === 'free' || Number.isNaN(expMs)
+                              ? 0
+                              : Math.max(0, Math.ceil((expMs - Date.now()) / (24 * 3600 * 1000)));
+                          return (
+                            <tr
+                              key={u.phone}
+                              data-testid={`admin-user-row-${u.phone}`}
+                              className="hover:bg-slate-50/70 dark:hover:bg-[#0D1322]/50"
+                            >
+                              <td className="py-2.5 px-3">
+                                <p className="font-bold text-slate-900 dark:text-white">{u.fullName}</p>
+                                <p dir="ltr" className="text-[11px] font-mono text-slate-500 text-start">
+                                  {u.phone}
+                                </p>
+                              </td>
+                              <td className="py-2.5 px-2.5 text-center">
+                                <span
+                                  className={`inline-block px-2 py-0.5 rounded-md text-[10.5px] font-extrabold uppercase ${
+                                    u.plan === 'ultra'
+                                      ? 'bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-950/60 dark:text-fuchsia-300'
+                                      : u.plan === 'pro'
+                                        ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
+                                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {u.plan === 'ultra'
+                                    ? isEn
+                                      ? 'Ultra'
+                                      : 'اولترا'
+                                    : u.plan === 'pro'
+                                      ? isEn
+                                        ? 'Pro'
+                                        : 'پرو'
+                                      : isEn
+                                        ? 'Free'
+                                        : 'رایگان'}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-2.5 text-center text-[11px] text-slate-500 tabular-nums">
+                                {formatShortDate(u.createdAt)}
+                              </td>
+                              <td className="py-2.5 px-2.5 text-center text-[11px] tabular-nums">
+                                {u.plan === 'free' ? (
+                                  <span className="text-slate-400">—</span>
+                                ) : (
+                                  <div>
+                                    <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                                      {isEn ? `${remDays}d left` : `${toPersianDigits(remDays)} روز`}
+                                    </span>
+                                    <span className="block text-[10px] text-slate-400">
+                                      {formatShortDate(u.planStartedAt)} → {formatShortDate(u.planExpiresAt)}
+                                    </span>
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-2.5 text-center text-[11px] tabular-nums text-slate-600 dark:text-slate-300">
+                                {isEn
+                                  ? `${u.archiveDocuments.length} docs · ${u.monthlyResumeCount} res`
+                                  : `${toPersianDigits(u.archiveDocuments.length)} سند · ${toPersianDigits(u.monthlyResumeCount)} رزومه`}
+                              </td>
+                              <td className="py-2.5 px-3 text-end">
+                                <div className="inline-flex flex-wrap items-center justify-end gap-1">
+                                  {(['free', 'pro', 'ultra'] as const).map((tier) => (
+                                    <button
+                                      key={tier}
+                                      type="button"
+                                      onClick={() => updateSubscriberPlan(u.phone, tier, newSubDays)}
+                                      className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase cursor-pointer border ${
+                                        u.plan === tier
+                                          ? 'bg-[#0F1E3D] text-white border-[#0F1E3D]'
+                                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                      }`}
+                                    >
+                                      {tier}
+                                    </button>
+                                  ))}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateSubscriberPlan(
+                                        u.phone,
+                                        u.plan === 'free' ? 'pro' : u.plan,
+                                        30
+                                      )
+                                    }
+                                    className="px-2 py-1 rounded-md text-[10px] font-bold border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 cursor-pointer"
+                                  >
+                                    {isEn ? '+30d' : '+۳۰ روز'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateSubscriberPlan(
+                                        u.phone,
+                                        u.plan === 'free' ? 'pro' : u.plan,
+                                        90
+                                      )
+                                    }
+                                    className="px-2 py-1 rounded-md text-[10px] font-bold border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 cursor-pointer"
+                                  >
+                                    {isEn ? '+90d' : '+۹۰ روز'}
+                                  </button>
+                                  {u.plan !== 'free' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => updateSubscriberPlan(u.phone, 'free', 30, true)}
+                                      className="px-2 py-1 rounded-md text-[10px] font-bold border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 cursor-pointer"
+                                    >
+                                      {isEn ? 'Expire' : 'منقضی'}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      resetUserResumeQuota(u.phone);
+                                      showToast(
+                                        isEn ? 'Monthly resume quota reset.' : 'سهمیه رزومه ماهانه ریست شد.'
+                                      );
+                                    }}
+                                    className="px-2 py-1 rounded-md text-[10px] font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+                                  >
+                                    {isEn ? 'Reset Resumes' : 'ریست رزومه'}
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </div>

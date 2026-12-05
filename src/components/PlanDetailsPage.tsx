@@ -38,18 +38,18 @@ export const PlanDetailsPage: React.FC<{ planId: 'pro' | 'ultra' }> = ({ planId 
         { label: 'Duration Options & Auto-Expiry', single: '1 Document', pro: '30 or 90 Days', ultra: '30 or 90 Days' },
         { label: 'Watermark-Free PDF / PNG / Layered .docx', single: '1 Export', pro: 'Unlimited', ultra: 'Unlimited' },
         { label: 'Pro ATS Resume Builder & Branding', single: '99,000 T / Resume', pro: '3/mo · Subtle Credit', ultra: 'Unlimited · 8 VIP · ZERO Branding' },
-        { label: 'AI Legal Assistant & AI Resume Polisher', single: '—', pro: '—', ultra: 'Full Gemini AI Access' },
+        { label: 'AI Legal Assistant & AI Resume Polisher', single: '—', pro: '—', ultra: 'Coming Soon' },
         { label: 'Stamps, Color Wheel, 3-Mode Watermark & QR', single: 'Basic Stamps', pro: 'Pro Stamps + Watermark', ultra: 'All Stamps + Gallery Seal + QR' },
-        { label: 'Client Profiles Vault & Quick Autofill', single: '—', pro: '—', ultra: 'Unlimited Saved Clients' },
+        { label: 'Luxury Gold Frames, Notary Headers & Seals', single: 'Basic', pro: 'Pro Suite', ultra: 'Full VIP & Luxury Collection' },
         { label: 'Remote Party 2 Online Signing Link', single: 'Included', pro: 'Unlimited', ultra: 'Unlimited' },
       ]
     : [
         { label: 'بازه زمانی و تمدید خودکار بدون کسر وجه', single: 'فقط ۱ سند', pro: '۳۰ یا ۹۰ روزه', ultra: '۳۰ یا ۹۰ روزه' },
         { label: 'خروجی بدون واترمارک Word لایه‌باز / PDF / PNG', single: '۱ بار', pro: 'نامحدود', ultra: 'نامحدود' },
         { label: 'رزومه‌ساز پیشرفته و ۸ قالب رنگی VIP', single: '۹۹,۰۰۰ ت / تک‌رزومه', pro: '۳ رزومه ماهانه + ذکر نام کوچک', ultra: 'نامحدود · ۸ قالب VIP · بدون برندینگ' },
-        { label: 'دستیار هوشمند حقوقی AI و بهینه‌ساز متن رزومه', single: 'ندارد', pro: 'ندارد', ultra: 'فعال و نامحدود' },
+        { label: 'دستیار هوشمند حقوقی AI و بهینه‌ساز متن رزومه', single: 'ندارد', pro: 'ندارد', ultra: 'به‌زودی در اولترا' },
         { label: 'مهرها با چرخه رنگ، واترمارک ۳ حالته و QR اصالت', single: 'مهرهای پایه', pro: 'مهر پرو + واترمارک', ultra: 'همه مهرها + مهر گالری + QR' },
-        { label: 'بانک اطلاعات مشتریان و پرکردن خودکار طرف دوم', single: 'ندارد', pro: 'ندارد', ultra: 'ذخیره نامحدود پروفایل مشتری' },
+        { label: 'قاب‌های طلایی، سربرگ‌های محضری و مهرهای ویژه', single: 'پایه', pro: 'مجموعه پرو', ultra: 'مجموعه کامل VIP و طلایی' },
         { label: 'ارسال لینک امضای آنلاین به طرف دوم', single: 'دارد', pro: 'نامحدود', ultra: 'نامحدود' },
       ];
 

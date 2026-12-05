@@ -31,12 +31,12 @@ export const ScaledPaperFrame: React.FC<ScaledPaperFrameProps> = ({
   const recomputeMeasurements = () => {
     const outer = outerContainerRef.current;
     const inner = innerMeasureRef.current;
-    if (outer) {
-      const availW = Math.max(220, outer.clientWidth);
+    if (outer && outer.clientWidth > 0) {
+      const availW = Math.max(180, outer.clientWidth - 4);
       const nextScale = Math.min(maxScale, availW / widthPx);
-      setFitScale((prev) => (Math.abs(nextScale - prev) > 0.004 ? nextScale : prev));
+      setFitScale((prev) => (Math.abs(nextScale - prev) > 0.008 ? nextScale : prev));
     }
-    if (inner) {
+    if (inner && inner.scrollHeight > 0) {
       const nextH = Math.max(heightPx, inner.scrollHeight);
       setContentHeightPx((prev) => (Math.abs(nextH - prev) > 2 ? nextH : prev));
     }
@@ -44,17 +44,26 @@ export const ScaledPaperFrame: React.FC<ScaledPaperFrameProps> = ({
 
   useLayoutEffect(() => {
     recomputeMeasurements();
-  }, [widthPx, heightPx, children]);
+  }, [widthPx, heightPx, maxScale, children]);
 
   useEffect(() => {
     const outer = outerContainerRef.current;
     const inner = innerMeasureRef.current;
     if (typeof ResizeObserver === 'undefined') return;
 
-    const ro = new ResizeObserver(() => {
+    const ro = new ResizeObserver((entries) => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       rafRef.current = requestAnimationFrame(() => {
-        recomputeMeasurements();
+        for (const entry of entries) {
+          if (entry.target === outer && outer && outer.clientWidth > 0) {
+            const availW = Math.max(180, outer.clientWidth - 4);
+            const nextScale = Math.min(maxScale, availW / widthPx);
+            setFitScale((prev) => (Math.abs(nextScale - prev) > 0.008 ? nextScale : prev));
+          } else if (entry.target === inner && inner && inner.scrollHeight > 0) {
+            const nextH = Math.max(heightPx, inner.scrollHeight);
+            setContentHeightPx((prev) => (Math.abs(nextH - prev) > 2 ? nextH : prev));
+          }
+        }
       });
     });
     if (outer) ro.observe(outer);
@@ -65,28 +74,34 @@ export const ScaledPaperFrame: React.FC<ScaledPaperFrameProps> = ({
     };
   }, [widthPx, heightPx, maxScale]);
 
-  const effectiveScale = Math.max(0.25, fitScale * zoomMultiplier);
+  const effectiveScale = Math.max(0.24, fitScale * zoomMultiplier);
   const scaledW = Math.round(widthPx * effectiveScale);
   const scaledH = Math.round(Math.max(heightPx, contentHeightPx) * effectiveScale);
 
   return (
-    <div ref={outerContainerRef} className="w-full overflow-hidden py-1">
+    <div
+      ref={outerContainerRef}
+      data-paper-size={paperSize}
+      data-paper-orientation={orientation}
+      className="w-full overflow-hidden py-1 flex justify-center"
+    >
       <div
+        dir="ltr"
         style={{
           width: `${scaledW}px`,
           height: `${scaledH}px`,
         }}
-        className="relative mx-auto overflow-hidden"
+        className="relative mx-auto overflow-hidden shrink-0"
       >
         <div
           ref={innerMeasureRef}
           style={{
             width: `${widthPx}px`,
             minHeight: `${heightPx}px`,
-            transform: `scale(${effectiveScale})`,
-            transformOrigin: 'top left',
-            left: 0,
+            left: '50%',
             top: 0,
+            transform: `translateX(-50%) scale(${effectiveScale})`,
+            transformOrigin: 'top center',
           }}
           className="absolute flex flex-col"
         >

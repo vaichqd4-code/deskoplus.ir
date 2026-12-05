@@ -41,6 +41,7 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
 
   useEffect(() => {
     setHeroImgFailed(false);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, [slug, post?.coverImage]);
 
   useEffect(() => {
@@ -339,6 +340,18 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                {post.id === 'ats-resume-writing-guide-1405' && (
+                  <button
+                    type="button"
+                    onClick={() => navigateTo({ name: 'resume_builder' })}
+                    className="btn-navy-tactile min-h-[42px] text-white text-xs sm:text-sm font-bold px-5 py-3 rounded-xl flex items-center gap-2 cursor-pointer"
+                  >
+                    <FileUser className="w-4 h-4" />
+                    <span>{isEn ? 'Open Pro Resume Builder' : 'ساخت فوری رزومه در رزومه‌ساز'}</span>
+                    <ForwardArrow className="w-4 h-4" />
+                  </button>
+                )}
+
                 {post.linkedTool && (
                   <button
                     type="button"
@@ -357,7 +370,11 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
                       ? openTemplateInStudio(post.linkedTemplate)
                       : navigateTo({ name: 'home' }, 'studio')
                   }
-                  className="btn-navy-tactile min-h-[42px] text-white text-xs sm:text-sm font-bold px-5 py-3 rounded-xl flex items-center gap-2 cursor-pointer"
+                  className={`${
+                    post.id === 'ats-resume-writing-guide-1405'
+                      ? 'min-h-[42px] px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#0D1322] text-xs font-bold text-[#0F1E3D] dark:text-blue-200 hover:border-[#0F1E3D]'
+                      : 'btn-navy-tactile min-h-[42px] text-white text-xs sm:text-sm font-bold px-5 py-3 rounded-xl'
+                  } flex items-center gap-2 cursor-pointer`}
                 >
                   <FileSignature className="w-4 h-4" />
                   <span>{isEn ? 'Draft Contract in Studio' : 'تنظیم قرارداد مرتبط در استودیو'}</span>
@@ -388,6 +405,14 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
                   <span>{isEn ? 'Freelance Invoice Generator' : 'فاکتورساز رسمی و فریلنسری'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo({ name: 'tool', toolId: 'receipt' })}
+                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] font-bold text-[#0F1E3D] dark:text-blue-200 hover:border-[#0F1E3D] cursor-pointer"
+                >
+                  <FileSignature className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Instant Payment Receipt' : 'رسیدساز فوری موبایلی'}</span>
                 </button>
               </div>
             </div>

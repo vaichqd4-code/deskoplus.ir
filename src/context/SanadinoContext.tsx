@@ -15,6 +15,7 @@ import {
   LanguageMode,
   LegalModalType,
   ManagedSubscriberRecord,
+  PersistedUserRecord,
   PrintPortalDocumentState,
   SalesTransactionRecord,
   SavedDocument,
@@ -34,6 +35,20 @@ import {
   putArchivedDoc,
   saveAllArchivedDocs,
 } from '../utils/archiveDb';
+import {
+  getActiveUserFromDb,
+  isValidIranianPhone,
+  listAllUsersFromDb,
+  loginWithPhone,
+  logoutActiveUser,
+  normalizeIranianPhone,
+  resetUserResumeQuotaInDb,
+  saveUserRecordPatchInDb,
+  seedInitialUsersDbIfEmpty,
+  syncUserArchiveDocInDb,
+  toUserAccount,
+  updateUserPlanInDb,
+} from '../utils/userAccountDb';
 
 const STORAGE_KEYS = {
   theme: 'deskoplus_theme_v1',
@@ -274,12 +289,20 @@ interface SanadinoContextValue {
   expiredBannerTier: 'pro' | 'ultra' | null;
   dismissExpiredBanner: () => void;
   managedSubscribers: ManagedSubscriberRecord[];
+  allRegistryUsers: PersistedUserRecord[];
   salesTransactions: SalesTransactionRecord[];
   updateSubscriberPlan: (
     phoneOrEmail: string,
     plan: 'free' | 'pro' | 'ultra',
-    durationDays?: 30 | 90
+    durationDays?: 30 | 90,
+    expireImmediately?: boolean
   ) => void;
+  resetUserResumeQuota: (phone: string) => void;
+  toggleTemplatePopular: (templateId: string) => void;
+  toggleToolPopular: (toolId: string) => void;
+  isAdminAuthenticated: boolean;
+  verifyAdminPin: (pin: string) => boolean;
+  logoutAdmin: () => void;
   simulateExpireCurrentUser: () => void;
   resetAllDemoData: () => void;
   toastMessage: string | null;
@@ -376,17 +399,33 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
               image: s.image ? s.image.replace('/src/assets/images/', '/images/hero/') : s.image,
             }))
           : DEFAULT_HERO_SLIDES,
+      popularToolIds:
+        Array.isArray(stored.popularToolIds) && stored.popularToolIds.length > 0
+          ? stored.popularToolIds
+          : DEFAULT_SITE_SETTINGS.popularToolIds,
     };
   });
   const [expiredBannerTier, setExpiredBannerTier] = useState<'pro' | 'ultra' | null>(null);
+  const [allRegistryUsers, setAllRegistryUsers] = useState<PersistedUserRecord[]>(() => {
+    seedInitialUsersDbIfEmpty();
+    return listAllUsersFromDb();
+  });
   const [user, setUser] = useState<UserAccount | null>(() => {
-    const stored = readStorage<UserAccount | null>(STORAGE_KEYS.user, null);
-    if (!stored) return null;
-    const { user: checked } = enforceSubscriptionExpiration({
-      ...stored,
-      savedDocs: pruneExpiredDocs(stored.savedDocs || []),
-    });
-    return checked;
+    seedInitialUsersDbIfEmpty();
+    const { record } = getActiveUserFromDb();
+    if (!record) return null;
+    const mapped = toUserAccount(record);
+    return {
+      ...mapped,
+      savedDocs: pruneExpiredDocs(mapped.savedDocs || []),
+    };
+  });
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.sessionStorage?.getItem('deskoplus_admin_auth_v1') === '1';
+    } catch {
+      return false;
+    }
   });
   const [managedSubscribers, setManagedSubscribers] = useState<ManagedSubscriberRecord[]>(() =>
     readStorage<ManagedSubscriberRecord[]>(STORAGE_KEYS.subscribers, [
@@ -435,21 +474,16 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
     ])
   );
 
-  // Hydrate full-resolution saved documents from IndexedDB & migrate any legacy localStorage drafts
+  const refreshUsersRegistry = () => {
+    setAllRegistryUsers(listAllUsersFromDb());
+  };
+
+  // Hydrate full-resolution saved documents from IndexedDB for active user or local guest archive
   useEffect(() => {
     let active = true;
     (async () => {
       const dbDocs = await getAllArchivedDocs();
       if (!active) return;
-
-      const legacyDocs = readStorage<UserAccount | null>(STORAGE_KEYS.user, null)?.savedDocs ?? [];
-      if (dbDocs.length === 0 && legacyDocs.length > 0) {
-        const cleaned = pruneExpiredDocs(legacyDocs);
-        await saveAllArchivedDocs(cleaned);
-        if (!active) return;
-        setUser((prev) => (prev ? { ...prev, savedDocs: cleaned } : prev));
-        return;
-      }
 
       if (dbDocs.length > 0) {
         const cleaned = pruneExpiredDocs(dbDocs);
@@ -457,14 +491,11 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
           void saveAllArchivedDocs(cleaned);
         }
         setUser((prev) => {
-          if (prev) return { ...prev, savedDocs: cleaned };
-          return {
-            phoneOrEmail: lang === 'en' ? 'Local Device Account' : 'حساب محلی دستگاه',
-            fullName: lang === 'en' ? 'DeskoPlus User' : 'کاربر دسکو پلاس',
-            plan: 'free',
-            unlockedDocIds: [],
-            savedDocs: cleaned,
-          };
+          if (!prev) return prev;
+          const mergedMap = new Map<string, SavedDocument>();
+          for (const d of cleaned) mergedMap.set(d.id, d);
+          for (const d of prev.savedDocs || []) mergedMap.set(d.id, d);
+          return { ...prev, savedDocs: Array.from(mergedMap.values()) };
         });
       }
     })();
@@ -750,10 +781,14 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const verifyActiveExpiry = () => {
       const now = Date.now();
+      setAllRegistryUsers(listAllUsersFromDb(undefined, now));
       setUser((prev) => {
         if (!prev || prev.plan === 'free') return prev;
         const { user: nextUser, expiredFrom } = enforceSubscriptionExpiration(prev, now);
         if (expiredFrom) {
+          if (isValidIranianPhone(prev.phoneOrEmail)) {
+            saveUserRecordPatchInDb(prev.phoneOrEmail, { plan: 'free' }, undefined, now);
+          }
           setExpiredBannerTier(expiredFrom);
           showToast(
             lang === 'en'
@@ -950,11 +985,11 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
     if (route.name === 'resume_builder') {
       applyHeadMeta(
         lang === 'en'
-          ? `Pro ATS Resume Builder & QR Portfolio | ${brandName}`
-          : `رزومه‌ساز حرفه‌ای دسکو پلاس با هوش مصنوعی و بارکد QR | ${brandName}`,
+          ? `Pro 5-Step ATS Resume Builder & QR Portfolio | ${brandName}`
+          : `رزومه‌ساز ۵ مرحله‌ای پیشرفته و استاندارد ATS دسکو پلاس | ${brandName}`,
         lang === 'en'
-          ? 'Build colorful ATS-ready bilingual resumes with live ATS scoring, AI text polishing, portfolio QR code, and clean PDF export.'
-          : 'ساخت رزومه استاندارد و رنگی با ۸ قالب تخصصی، امتیازسنج هوشمند ATS، بهینه‌سازی متن با AI و خروجی PDF بدون واترمارک.',
+          ? 'Build colorful ATS-ready bilingual resumes with 10 designer templates, live ATS scoring, manual canvas editor, and clean PDF/JPG export.'
+          : 'ساخت رزومه استاندارد با ۱۰ قالب گرافیکی چندرنگ، امتیازسنج هوشمند ATS، ویرایش دستی روی برگه و خروجی PDF و گالری بدون واترمارک.',
         {
           '@context': 'https://schema.org',
           '@type': 'WebApplication',
@@ -979,43 +1014,45 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
   const toggleTheme = () => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   const toggleLang = () => setLang((prev) => (prev === 'fa' ? 'en' : 'fa'));
 
-  const loginUser = (phoneOrEmail: string) => {
-    setUser((prev) => {
-      if (prev && prev.phoneOrEmail === phoneOrEmail) {
-        const { user: checked, expiredFrom } = enforceSubscriptionExpiration(prev);
-        if (expiredFrom) setExpiredBannerTier(expiredFrom);
-        return checked;
+  const loginUser = (rawPhone: string) => {
+    const normPhone = normalizeIranianPhone(rawPhone);
+    if (!isValidIranianPhone(normPhone)) return;
+
+    const { record, expiredFrom } = loginWithPhone(normPhone);
+    if (expiredFrom) {
+      setExpiredBannerTier(expiredFrom);
+    }
+
+    // Restore user's archived docs & tracking codes cleanly back into browser store & state
+    const restoredDocs = pruneExpiredDocs(record.archiveDocuments || []);
+    if (restoredDocs.length > 0) {
+      void saveAllArchivedDocs(restoredDocs);
+    }
+    if (Array.isArray(record.trackingCodes) && record.trackingCodes.length > 0) {
+      try {
+        const existingReg = readStorage<TrackingRegistryRecord[]>(STORAGE_KEYS.trackingRegistry, []);
+        const map = new Map<string, TrackingRegistryRecord>();
+        for (const item of existingReg) map.set(item.trackingCode.toUpperCase(), item);
+        for (const item of record.trackingCodes) map.set(item.trackingCode.toUpperCase(), item);
+        localStorage.setItem(
+          STORAGE_KEYS.trackingRegistry,
+          JSON.stringify(Array.from(map.values()).slice(0, 120))
+        );
+      } catch {
+        // ignore
       }
-      // Check if an admin-managed subscriber profile matches this phone/email
-      const matchedSub = managedSubscribers.find(
-        (s) => s.phoneOrEmail.trim().toLowerCase() === phoneOrEmail.trim().toLowerCase()
-      );
-      const baseAccount: UserAccount = {
-        phoneOrEmail,
-        fullName: phoneOrEmail.includes('@')
-          ? phoneOrEmail.split('@')[0]
-          : matchedSub?.fullName ||
-            (lang === 'en' ? 'DeskoPlus Member' : 'کاربر گرامی دسکو پلاس'),
-        plan: matchedSub?.plan ?? prev?.plan ?? 'free',
-        planStartedAt: matchedSub?.planStartedAt ?? prev?.planStartedAt,
-        planDurationDays: matchedSub?.planDurationDays ?? prev?.planDurationDays,
-        planExpiresAt: matchedSub?.planExpiresAt ?? prev?.planExpiresAt,
-        monthlyResumeCount: prev?.monthlyResumeCount ?? 0,
-        monthlyResumeMonth: prev?.monthlyResumeMonth ?? getCurrentMonthKey(),
-        unlockedResumeIds: prev?.unlockedResumeIds ?? [],
-        unlockedToolExports: prev?.unlockedToolExports ?? [],
-        freeToolExportsUsed: prev?.freeToolExportsUsed ?? 0,
-        clientProfiles: prev?.clientProfiles ?? [],
-        unlockedDocIds: prev?.unlockedDocIds ?? [],
-        savedDocs: pruneExpiredDocs(prev?.savedDocs ?? []),
-      };
-      const { user: checked, expiredFrom } = enforceSubscriptionExpiration(baseAccount);
-      if (expiredFrom) setExpiredBannerTier(expiredFrom);
-      return checked;
+    }
+
+    setUser({
+      ...toUserAccount(record),
+      savedDocs: restoredDocs,
     });
+    refreshUsersRegistry();
   };
 
   const logoutUser = () => {
+    // CRITICAL: Only clear active session pointer; deskoplus_users_db stays permanently intact!
+    logoutActiveUser();
     setUser(null);
     setExpiredBannerTier(null);
     showToast(lang === 'en' ? 'Signed out of your account.' : 'با موفقیت از حساب کاربری خارج شدید.');
@@ -1024,9 +1061,11 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
   const unlockPurchase = (target: CheckoutTarget) => {
     const nowIso = new Date().toISOString();
     const durationDays: 30 | 90 = target.durationDays ?? 90;
+    const durationMonths: 1 | 3 = durationDays === 30 ? 1 : 3;
     const expiresIso = new Date(Date.now() + durationDays * DAY_MS).toISOString();
-    const buyerLabel =
-      user?.phoneOrEmail || (lang === 'en' ? 'Guest Account' : 'کاربر مهمان');
+    const buyerPhone =
+      user && isValidIranianPhone(user.phoneOrEmail) ? normalizeIranianPhone(user.phoneOrEmail) : null;
+    const buyerLabel = buyerPhone || (lang === 'en' ? 'Guest Account' : 'کاربر مهمان');
 
     setSalesTransactions((prev) => [
       {
@@ -1044,6 +1083,10 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
 
     if (target.type === 'pro' || target.type === 'ultra') {
       setExpiredBannerTier(null);
+      if (buyerPhone) {
+        updateUserPlanInDb(buyerPhone, target.type, durationMonths);
+        refreshUsersRegistry();
+      }
       setManagedSubscribers((prev) => {
         const existingIdx = prev.findIndex(
           (s) => s.phoneOrEmail.toLowerCase() === buyerLabel.toLowerCase()
@@ -1074,6 +1117,24 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
           ...prev,
         ];
       });
+    } else if (buyerPhone) {
+      if (target.type === 'single_resume') {
+        const current = user?.unlockedResumeIds ?? [];
+        if (!current.includes(target.id)) {
+          saveUserRecordPatchInDb(buyerPhone, { unlockedResumeIds: [...current, target.id] });
+        }
+      } else if (target.type === 'single_tool') {
+        const current = user?.unlockedToolExports ?? [];
+        if (!current.includes(target.id)) {
+          saveUserRecordPatchInDb(buyerPhone, { unlockedToolExports: [...current, target.id] });
+        }
+      } else {
+        const current = user?.unlockedDocIds ?? [];
+        if (!current.includes(target.id)) {
+          saveUserRecordPatchInDb(buyerPhone, { unlockedDocIds: [...current, target.id] });
+        }
+      }
+      refreshUsersRegistry();
     }
 
     setUser((prev) => {
@@ -1085,7 +1146,6 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
         unlockedResumeIds: [],
         unlockedToolExports: [],
         freeToolExportsUsed: 0,
-        clientProfiles: [],
         savedDocs: [],
       };
       if (target.type === 'pro' || target.type === 'ultra') {
@@ -1219,16 +1279,21 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
       isPermanent: Boolean(doc.isPermanent),
     };
 
-    registerIssuedTrackingRecord({
+    const trackingRec: TrackingRegistryRecord = {
       trackingCode: enriched.trackingCode,
       title: enriched.title,
       dateDisplay: enriched.dateLabel || enriched.createdAt,
       party1Summary: enriched.values?.['party1Name'] || undefined,
       party2Summary: enriched.values?.['party2Name'] || undefined,
       issuedAtIso: nowIso,
-    });
+    };
+    registerIssuedTrackingRecord(trackingRec);
 
     void putArchivedDoc(enriched);
+    if (user && isValidIranianPhone(user.phoneOrEmail)) {
+      syncUserArchiveDocInDb(user.phoneOrEmail, enriched, trackingRec);
+      refreshUsersRegistry();
+    }
     setUser((prev) => {
       const base: UserAccount = prev ?? {
         phoneOrEmail: lang === 'en' ? 'Local Device Account' : 'حساب محلی دستگاه',
@@ -1258,6 +1323,10 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
       );
       const changed = updated.find((d) => d.id === docId);
       if (changed) void putArchivedDoc(changed);
+      if (isValidIranianPhone(prev.phoneOrEmail)) {
+        saveUserRecordPatchInDb(prev.phoneOrEmail, { archiveDocuments: updated });
+        refreshUsersRegistry();
+      }
       return {
         ...prev,
         savedDocs: updated,
@@ -1269,9 +1338,14 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
     void deleteArchivedDoc(docId);
     setUser((prev) => {
       if (!prev) return prev;
+      const nextDocs = prev.savedDocs.filter((d) => d.id !== docId);
+      if (isValidIranianPhone(prev.phoneOrEmail)) {
+        saveUserRecordPatchInDb(prev.phoneOrEmail, { archiveDocuments: nextDocs });
+        refreshUsersRegistry();
+      }
       return {
         ...prev,
-        savedDocs: prev.savedDocs.filter((d) => d.id !== docId),
+        savedDocs: nextDocs,
       };
     });
     showToast(lang === 'en' ? 'Document removed from archive.' : 'سند از بایگانی حذف شد.');
@@ -1279,7 +1353,14 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
 
   const clearAllUserArchives = () => {
     void clearArchivedDocs();
-    setUser((prev) => (prev ? { ...prev, savedDocs: [] } : prev));
+    setUser((prev) => {
+      if (!prev) return prev;
+      if (isValidIranianPhone(prev.phoneOrEmail)) {
+        saveUserRecordPatchInDb(prev.phoneOrEmail, { archiveDocuments: [] });
+        refreshUsersRegistry();
+      }
+      return { ...prev, savedDocs: [] };
+    });
     showToast(lang === 'en' ? 'User document archive cleared.' : 'تمام اسناد بایگانی پاکسازی شد.');
   };
 
@@ -1370,10 +1451,18 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
     setUser((prev) => {
       if (!prev) return prev;
       const prevCount = prev.monthlyResumeMonth === monthKey ? prev.monthlyResumeCount ?? 0 : 0;
+      const nextCount = prevCount + 1;
+      if (isValidIranianPhone(prev.phoneOrEmail)) {
+        saveUserRecordPatchInDb(prev.phoneOrEmail, {
+          monthlyResumeMonth: monthKey,
+          monthlyResumeCount: nextCount,
+        });
+        refreshUsersRegistry();
+      }
       return {
         ...prev,
         monthlyResumeMonth: monthKey,
-        monthlyResumeCount: prevCount + 1,
+        monthlyResumeCount: nextCount,
       };
     });
   };
@@ -1400,8 +1489,8 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
     });
     showToast(
       lang === 'en'
-        ? 'Client profile saved to your Ultra Vault.'
-        : 'پروفایل مشتری در بانک اطلاعاتی ذخیره شد.'
+        ? 'Party details saved for quick fill.'
+        : 'مشخصات طرف قرارداد برای درج سریع ذخیره شد.'
     );
   };
 
@@ -1419,23 +1508,35 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
   const updateSubscriberPlan = (
     phoneOrEmail: string,
     plan: 'free' | 'pro' | 'ultra',
-    durationDays: 30 | 90 = 90
+    durationDays: 30 | 90 = 90,
+    expireImmediately = false
   ) => {
     const nowIso = new Date().toISOString();
-    const expiresIso = new Date(Date.now() + durationDays * DAY_MS).toISOString();
+    const durationMonths: 1 | 3 | null = plan === 'free' ? null : durationDays === 30 ? 1 : 3;
+    const expiresIso = expireImmediately
+      ? new Date(Date.now() - 60_000).toISOString()
+      : new Date(Date.now() + durationDays * DAY_MS).toISOString();
+    const normPhone = normalizeIranianPhone(phoneOrEmail);
+    const lookupKey = isValidIranianPhone(normPhone) ? normPhone : phoneOrEmail;
+
+    if (isValidIranianPhone(normPhone)) {
+      updateUserPlanInDb(normPhone, plan, durationMonths, { expireImmediately });
+      refreshUsersRegistry();
+    }
+
     setManagedSubscribers((prev) => {
       const exists = prev.some(
-        (s) => s.phoneOrEmail.toLowerCase() === phoneOrEmail.toLowerCase()
+        (s) => s.phoneOrEmail.toLowerCase() === lookupKey.toLowerCase()
       );
       if (exists) {
         return prev.map((s) =>
-          s.phoneOrEmail.toLowerCase() === phoneOrEmail.toLowerCase()
+          s.phoneOrEmail.toLowerCase() === lookupKey.toLowerCase()
             ? {
                 ...s,
                 plan,
                 planStartedAt: nowIso,
                 planDurationDays: durationDays,
-                planExpiresAt: plan === 'free' ? nowIso : expiresIso,
+                planExpiresAt: plan === 'free' || expireImmediately ? expiresIso : expiresIso,
               }
             : s
         );
@@ -1443,8 +1544,8 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
       return [
         {
           id: `sub-${Date.now()}`,
-          phoneOrEmail,
-          fullName: phoneOrEmail,
+          phoneOrEmail: lookupKey,
+          fullName: lookupKey,
           plan,
           planStartedAt: nowIso,
           planDurationDays: durationDays,
@@ -1456,17 +1557,76 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
     });
 
     setUser((prev) => {
-      if (!prev || prev.phoneOrEmail.toLowerCase() !== phoneOrEmail.toLowerCase()) {
+      if (!prev) return prev;
+      const activeNorm = normalizeIranianPhone(prev.phoneOrEmail);
+      if (
+        prev.phoneOrEmail.toLowerCase() !== lookupKey.toLowerCase() &&
+        activeNorm !== normPhone
+      ) {
         return prev;
       }
       return {
         ...prev,
-        plan,
+        plan: expireImmediately ? 'free' : plan,
         planStartedAt: nowIso,
         planDurationDays: durationDays,
         planExpiresAt: plan === 'free' ? nowIso : expiresIso,
       };
     });
+  };
+
+  const resetUserResumeQuota = (phone: string) => {
+    const updated = resetUserResumeQuotaInDb(phone);
+    if (updated) {
+      refreshUsersRegistry();
+      setUser((prev) => {
+        if (!prev) return prev;
+        if (normalizeIranianPhone(prev.phoneOrEmail) !== updated.phone) return prev;
+        return {
+          ...prev,
+          monthlyResumeCount: 0,
+          monthlyResumeMonth: updated.monthlyResumeMonth,
+        };
+      });
+    }
+  };
+
+  const toggleTemplatePopular = (templateId: string) => {
+    setTemplates((prev) =>
+      prev.map((t) => (t.id === templateId ? { ...t, isPopular: !t.isPopular } : t))
+    );
+  };
+
+  const toggleToolPopular = (toolId: string) => {
+    setSettings((prev) => {
+      const current = prev.popularToolIds ?? DEFAULT_SITE_SETTINGS.popularToolIds ?? [];
+      const exists = current.includes(toolId);
+      const next = exists ? current.filter((id) => id !== toolId) : [...current, toolId];
+      return { ...prev, popularToolIds: next };
+    });
+  };
+
+  const verifyAdminPin = (pin: string): boolean => {
+    const clean = normalizeDigits(pin).trim();
+    const ok = clean === '14051405' || clean === 'desko-admin-1405' || clean === 'admin1405';
+    if (ok) {
+      setIsAdminAuthenticated(true);
+      try {
+        window.sessionStorage?.setItem('deskoplus_admin_auth_v1', '1');
+      } catch {
+        // ignore
+      }
+    }
+    return ok;
+  };
+
+  const logoutAdmin = () => {
+    setIsAdminAuthenticated(false);
+    try {
+      window.sessionStorage?.removeItem('deskoplus_admin_auth_v1');
+    } catch {
+      // ignore
+    }
   };
 
   const simulateExpireCurrentUser = () => {
@@ -1477,6 +1637,10 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         planExpiresAt: pastIso,
       });
+      if (isValidIranianPhone(prev.phoneOrEmail)) {
+        updateUserPlanInDb(prev.phoneOrEmail, 'free', null, { expireImmediately: true });
+        refreshUsersRegistry();
+      }
       if (expiredCheck.expiredFrom) {
         setExpiredBannerTier(expiredCheck.expiredFrom);
       }
@@ -1579,8 +1743,15 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
         expiredBannerTier,
         dismissExpiredBanner: () => setExpiredBannerTier(null),
         managedSubscribers,
+        allRegistryUsers,
         salesTransactions,
         updateSubscriberPlan,
+        resetUserResumeQuota,
+        toggleTemplatePopular,
+        toggleToolPopular,
+        isAdminAuthenticated,
+        verifyAdminPin,
+        logoutAdmin,
         simulateExpireCurrentUser,
         resetAllDemoData,
         toastMessage,

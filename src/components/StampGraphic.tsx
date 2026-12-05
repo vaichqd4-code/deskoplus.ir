@@ -15,7 +15,9 @@ import {
   StampLayer,
   StampShape,
   StickerIconKey,
+  VectorGraphicKey,
 } from '../types/sanadino';
+import { VectorGlyphSvg } from './VectorGlyphSvg';
 
 export const STAMP_INK_PALETTE: Record<
   StampInkColor,
@@ -103,9 +105,11 @@ export interface StampGraphicProps {
   inkColor?: StampInkColor;
   customHex?: string;
   shape?: StampShape;
-  stampKind?: 'stamp' | 'text' | 'sticker';
+  stampKind?: 'stamp' | 'text' | 'sticker' | 'vector';
   borderStyle?: StampBoxBorderStyle;
   stickerKey?: StickerIconKey;
+  vectorKey?: VectorGraphicKey;
+  dualTone?: boolean;
   compact?: boolean;
   isEn?: boolean;
   className?: string;
@@ -143,6 +147,15 @@ function renderStickerIcon(key: StickerIconKey | undefined, color: string, compa
   }
 }
 
+function normalizeShapeForRender(
+  shape: StampShape | undefined,
+  stampKind?: 'stamp' | 'text' | 'sticker' | 'vector'
+): StampShape {
+  if (shape === 'circular-sticker') return 'circular-sticker';
+  if (shape === 'vector-emblem' || stampKind === 'vector') return 'vector-emblem';
+  return normalizeShape(shape, stampKind);
+}
+
 export const StampGraphic: React.FC<StampGraphicProps> = memo(
   ({
     label,
@@ -152,6 +165,8 @@ export const StampGraphic: React.FC<StampGraphicProps> = memo(
     stampKind = 'stamp',
     borderStyle = 'solid-navy',
     stickerKey,
+    vectorKey,
+    dualTone = false,
     compact = false,
     isEn = false,
     className = '',
@@ -159,7 +174,59 @@ export const StampGraphic: React.FC<StampGraphicProps> = memo(
     const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
     const inkFilterId = `ink-grain-${uid}`;
     const palette = resolveStampPalette(inkColor, customHex);
-    const resolvedShape = normalizeShape(shape, stampKind);
+    const resolvedShape = normalizeShapeForRender(shape, stampKind);
+
+    // -1) Circular Outline SVG Sticker Badge (Transparent Center)
+    if (resolvedShape === 'circular-sticker') {
+      const secondary = dualTone ? '#D97706' : palette.accent;
+      return (
+        <div
+          dir={isEn ? 'ltr' : 'rtl'}
+          style={{
+            borderColor: palette.stroke,
+            color: palette.text,
+          }}
+          className={`relative rounded-full border-2 bg-transparent flex flex-col items-center justify-center text-center select-none ${
+            compact ? 'w-14 h-14 p-1' : 'w-24 h-24 p-2'
+          } ${className}`}
+        >
+          <div
+            style={{ borderColor: secondary }}
+            className="pointer-events-none absolute inset-1 rounded-full border border-dashed opacity-70"
+          />
+          <VectorGlyphSvg
+            vectorKey={vectorKey || 'scales_justice'}
+            primaryColor={palette.stroke}
+            secondaryColor={dualTone ? secondary : undefined}
+            size={compact ? 22 : 34}
+          />
+          {!compact && (
+            <span className="mt-0.5 text-[8.5px] font-black tracking-tight leading-none truncate max-w-[74px]">
+              {label}
+            </span>
+          )}
+        </div>
+      );
+    }
+
+    // -0.5) Clean Inline Vector Emblem (Borderless / Crisp Transparent Layer)
+    if (resolvedShape === 'vector-emblem') {
+      const secondary = dualTone ? '#D97706' : undefined;
+      return (
+        <div
+          className={`inline-flex flex-col items-center justify-center bg-transparent select-none ${
+            compact ? 'p-0.5' : 'p-1'
+          } ${className}`}
+        >
+          <VectorGlyphSvg
+            vectorKey={vectorKey || 'scales_justice'}
+            primaryColor={palette.stroke}
+            secondaryColor={secondary}
+            size={compact ? 30 : 54}
+          />
+        </div>
+      );
+    }
 
     // 0) Practical Document Stickers
     if (stampKind === 'sticker' || resolvedShape === 'sticker-badge') {
@@ -434,7 +501,7 @@ export const StampGraphic: React.FC<StampGraphicProps> = memo(
                 width="200"
                 height="56"
                 rx="4"
-                fill={palette.softBg}
+                fill="transparent"
                 stroke={palette.stroke}
                 strokeWidth="2.8"
                 strokeDasharray="10 3"
@@ -777,17 +844,20 @@ export function renderStampLayerToPngDataUrl(
     | 'stampKind'
     | 'borderStyle'
     | 'rotation'
+    | 'vectorKey'
   >,
   lang: LanguageMode
 ): string | null {
   if (typeof document === 'undefined') return null;
   const palette = resolveStampPalette(layer.inkColor, layer.customHex);
   const text = (lang === 'en' && layer.labelEn ? layer.labelEn : layer.label).trim();
-  const shape = normalizeShape(layer.shape, layer.stampKind);
+  const shape = normalizeShapeForRender(layer.shape, layer.stampKind);
   const scale = 2;
 
   const isSticker = layer.stampKind === 'sticker' || shape === 'sticker-badge';
-  const isCircle = !isSticker && (shape === 'verified-ring' || shape === 'gold-rosette');
+  const isCircularSticker = shape === 'circular-sticker';
+  const isVectorEmblem = shape === 'vector-emblem' || layer.stampKind === 'vector';
+  const isCircle = !isSticker && (shape === 'verified-ring' || shape === 'gold-rosette' || isCircularSticker);
   const isBox =
     layer.stampKind === 'text' ||
     shape === 'box-note' ||
@@ -795,8 +865,8 @@ export function renderStampLayerToPngDataUrl(
     shape === 'box-attachment' ||
     shape === 'box-cheque';
 
-  const baseW = isCircle ? 172 : isBox ? 270 : isSticker ? 220 : 252;
-  const baseH = isCircle ? 172 : isBox ? 112 : isSticker ? 58 : 96;
+  const baseW = isVectorEmblem ? 140 : isCircle ? 172 : isBox ? 270 : isSticker ? 220 : 252;
+  const baseH = isVectorEmblem ? 140 : isCircle ? 172 : isBox ? 112 : isSticker ? 58 : 96;
 
   const canvas = document.createElement('canvas');
   canvas.width = baseW * scale;
@@ -808,7 +878,54 @@ export function renderStampLayerToPngDataUrl(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  if (isSticker) {
+  if (isVectorEmblem) {
+    const cx = baseW / 2;
+    const cy = baseH / 2;
+    ctx.strokeStyle = palette.stroke;
+    ctx.fillStyle = palette.softBg;
+    ctx.lineWidth = 3.2;
+    if (layer.vectorKey === 'scales_justice') {
+      ctx.beginPath();
+      ctx.moveTo(cx, 24);
+      ctx.lineTo(cx, 110);
+      ctx.moveTo(cx - 28, 110);
+      ctx.lineTo(cx + 28, 110);
+      ctx.moveTo(cx - 42, 42);
+      ctx.lineTo(cx + 42, 42);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx - 42, 74, 14, 0, Math.PI);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx + 42, 74, 14, 0, Math.PI);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = palette.text;
+      ctx.font = 'bold 12px Vazirmatn, Tahoma, sans-serif';
+      drawWrappedTextCentered(ctx, text.slice(0, 22), cx, cy, 76, 15);
+    }
+  } else if (isCircularSticker) {
+    const cx = baseW / 2;
+    const cy = baseH / 2;
+    ctx.strokeStyle = palette.stroke;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 72, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = palette.text;
+    ctx.font = 'bold 13px Vazirmatn, Tahoma, sans-serif';
+    drawWrappedTextCentered(ctx, text, cx, cy, 94, 17);
+  } else if (isSticker) {
     ctx.fillStyle = palette.softBg;
     ctx.strokeStyle = palette.stroke;
     ctx.lineWidth = 2.4;

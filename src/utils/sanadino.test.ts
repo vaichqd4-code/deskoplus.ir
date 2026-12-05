@@ -35,18 +35,42 @@ import {
 } from './exporters';
 import { DEFAULT_BLOG_POSTS, DEFAULT_PLANS, DEFAULT_TEMPLATES } from '../data/defaultData';
 import {
+  BORDER_FRAME_PRESETS,
+  BUSINESS_VECTOR_PRESETS,
+  CIRCULAR_STICKER_PRESETS,
   EDITABLE_BOX_PRESETS,
+  LEGAL_VECTOR_PRESETS,
   LINE_PRESETS,
+  SIGNATURE_BLOCK_PRESETS,
+  SMART_HEADER_PRESETS,
   STAMP_PRESETS,
   STICKER_PRESETS,
 } from '../data/stampsData';
+import { filterAndSortPopularItems, filterAndSortTemplates } from './catalogHelpers';
 import {
   computeResumeAtsScore,
   DEFAULT_RESUME_EN,
   DEFAULT_RESUME_FA,
+  findResumeTemplate,
+  normalizeResumeData,
   RESUME_TEMPLATES,
 } from '../data/resumeTemplates';
+import { buildQrSvgMatrix } from '../components/QrCodeSvg';
 import { localizeBlogPost, localizePlan, localizeTemplate } from '../data/translations';
+import {
+  DESKO_ACTIVE_PHONE_KEY,
+  DESKO_USERS_DB_KEY,
+  enforceRecordExpiration,
+  getActiveUserFromDb,
+  isValidIranianPhone,
+  loginWithPhone,
+  logoutActiveUser,
+  normalizeIranianPhone,
+  resetUserResumeQuotaInDb,
+  StorageLike,
+  syncUserArchiveDocInDb,
+  updateUserPlanInDb,
+} from './userAccountDb';
 import {
   buildDeskoDeepLink,
   enforceSubscriptionExpiration,
@@ -327,7 +351,7 @@ test('ECMA-376 JSZip DOCX builder generates valid Word 2016+ archive with zero f
 
 test('all default templates, blog posts, and plans localize cleanly to English', () => {
   assert.ok(DEFAULT_TEMPLATES.length >= 28, `Expected >= 28 templates, got ${DEFAULT_TEMPLATES.length}`);
-  assert.ok(DEFAULT_BLOG_POSTS.length >= 20, `Expected >= 20 blog posts, got ${DEFAULT_BLOG_POSTS.length}`);
+  assert.ok(DEFAULT_BLOG_POSTS.length >= 24, `Expected >= 24 blog posts, got ${DEFAULT_BLOG_POSTS.length}`);
 
   for (const tpl of DEFAULT_TEMPLATES) {
     const enTpl = localizeTemplate(tpl, 'en');
@@ -434,17 +458,40 @@ test('V8 deep-link builder and query parser handle articles, templates, and tool
   assert.equal(parseSearchDeepLink(''), null);
 });
 
-test('curated stamps, stickers, editable boxes, and line divider presets match design inventory', () => {
-  assert.equal(STAMP_PRESETS.length, 5);
+test('curated stamps, vectors, smart headers, borders, signature blocks, stickers, and lines match 70+ asset inventory', () => {
+  assert.equal(STAMP_PRESETS.length, 6);
+  assert.ok(LEGAL_VECTOR_PRESETS.length >= 14);
+  assert.ok(BUSINESS_VECTOR_PRESETS.length >= 18);
+  assert.ok(CIRCULAR_STICKER_PRESETS.length >= 8);
+  assert.ok(SMART_HEADER_PRESETS.length >= 8);
+  assert.ok(BORDER_FRAME_PRESETS.length >= 4);
+  assert.equal(SIGNATURE_BLOCK_PRESETS.length, 4);
   assert.equal(STICKER_PRESETS.length, 6);
   assert.equal(EDITABLE_BOX_PRESETS.length, 4);
   assert.equal(LINE_PRESETS.length, 2);
+
+  const totalAssets =
+    STAMP_PRESETS.length +
+    LEGAL_VECTOR_PRESETS.length +
+    BUSINESS_VECTOR_PRESETS.length +
+    CIRCULAR_STICKER_PRESETS.length +
+    SMART_HEADER_PRESETS.length +
+    BORDER_FRAME_PRESETS.length +
+    SIGNATURE_BLOCK_PRESETS.length +
+    STICKER_PRESETS.length +
+    EDITABLE_BOX_PRESETS.length +
+    LINE_PRESETS.length;
+  assert.ok(totalAssets >= 70, `Expected >= 70 total studio assets, got ${totalAssets}`);
+
+  const scalesPreset = LEGAL_VECTOR_PRESETS.find((v) => v.id === 'vec-scales-center');
+  assert.equal(scalesPreset?.defaultSnap, 'top-center');
 
   const graphicShapes = new Set(STAMP_PRESETS.map((s) => s.shape));
   for (const requiredShape of [
     'verified-ring',
     'settled-ribbon',
     'truecopy-box',
+    'cancelled-diag',
     'urgent-rect',
     'gold-rosette',
   ] as const) {
@@ -455,6 +502,31 @@ test('curated stamps, stickers, editable boxes, and line divider presets match d
   for (const requiredBox of ['box-note', 'box-witness', 'box-attachment', 'box-cheque'] as const) {
     assert.ok(boxShapes.has(requiredBox), `Missing editable box preset: ${requiredBox}`);
   }
+});
+
+test('popular catalog sorting helpers filter and prioritize isPopular entries cleanly', () => {
+  const popularTemplates = filterAndSortTemplates(DEFAULT_TEMPLATES, 'popular', '');
+  assert.ok(popularTemplates.length >= 4);
+  assert.ok(popularTemplates.every((t) => Boolean(t.isPopular)));
+
+  const allSorted = filterAndSortTemplates(DEFAULT_TEMPLATES, 'all', '');
+  assert.equal(Boolean(allSorted[0]?.isPopular), true);
+
+  const sampleTools = [
+    { id: 'a', isPopular: false },
+    { id: 'b', isPopular: true },
+    { id: 'c', isPopular: false },
+    { id: 'd', isPopular: true },
+  ];
+  const sortedTools = filterAndSortPopularItems(sampleTools, 'all');
+  assert.deepEqual(
+    sortedTools.map((i) => i.id),
+    ['b', 'd', 'a', 'c']
+  );
+  assert.deepEqual(
+    filterAndSortPopularItems(sampleTools, 'popular').map((i) => i.id),
+    ['b', 'd']
+  );
 });
 
 test('V8 DOCX builder ignores DeskoPlus platform logo asset and preserves domain attribution', async () => {
@@ -514,8 +586,30 @@ test('subscription expiration engine auto-downgrades expired Pro/Ultra accounts 
 });
 
 test('resume templates and ATS readiness scorer evaluate completeness deterministically', () => {
-  assert.equal(RESUME_TEMPLATES.length, 8);
+  assert.equal(RESUME_TEMPLATES.length, 10);
   assert.equal(RESUME_TEMPLATES.filter((t) => t.isVip).length, 5);
+  assert.equal(DEFAULT_RESUME_FA.qrEnabled, false);
+  assert.equal(DEFAULT_RESUME_EN.qrEnabled, false);
+  assert.ok(DEFAULT_RESUME_FA.courses.length >= 1);
+  assert.ok(DEFAULT_RESUME_FA.projects.length >= 1);
+  assert.ok(Object.keys(DEFAULT_RESUME_FA.skillLevels).length >= 4);
+
+  // Legacy template IDs resolve cleanly without crashing or dropping styling
+  assert.equal(findResumeTemplate('modern-navy').id, 'creative-turquoise-navy');
+  assert.equal(findResumeTemplate('unknown-id').id, RESUME_TEMPLATES[0].id);
+
+  // normalizeResumeData provides defaults while respecting custom paper sizes/orientation
+  const normalized = normalizeResumeData({
+    templateId: 'modern-navy',
+    paperSize: 'A3',
+    orientation: 'landscape',
+    photoShape: 'diamond',
+  });
+  assert.equal(normalized.templateId, 'creative-turquoise-navy');
+  assert.equal(normalized.paperSize, 'A3');
+  assert.equal(normalized.orientation, 'landscape');
+  assert.equal(normalized.photoShape, 'diamond');
+  assert.equal(normalized.qrEnabled, false);
 
   const faResult = computeResumeAtsScore(DEFAULT_RESUME_FA, 'fa');
   assert.ok(faResult.score >= 85 && faResult.score <= 100);
@@ -533,11 +627,24 @@ test('resume templates and ATS readiness scorer evaluate completeness determinis
       experiences: [],
       education: [],
       skills: [],
+      courses: [],
+      projects: [],
     },
     'en'
   );
   assert.ok(emptyResult.score < 20);
   assert.ok(emptyResult.tips.length >= 2);
+});
+
+test('client-side QR SVG matrix generator produces crisp offline vector paths', () => {
+  const matrix = buildQrSvgMatrix('https://deskoplus.ir/portfolio/parsa');
+  assert.ok(matrix.size >= 25);
+  assert.ok(matrix.path.startsWith('M'));
+  assert.ok(matrix.path.includes('h1v1h-1z'));
+
+  const fallbackMatrix = buildQrSvgMatrix('');
+  assert.ok(fallbackMatrix.size >= 25);
+  assert.ok(fallbackMatrix.path.length > 20);
 });
 
 test('DOCX builder emits smart header callout, pgBorders frame, line dividers, and extra signature boxes', async () => {
@@ -590,4 +697,185 @@ test('DOCX builder emits smart header callout, pgBorders frame, line dividers, a
   assert.ok(docXml.includes('نسخه محرمانه'), 'Expected watermark header notice');
 });
 
+test('DOCX builder emits notary_ornate double border and new realestate_agency / certificate_award smart headers', async () => {
+  const zipRe = buildContractDocxArchive({
+    title: 'مبایعه‌نامه ملک مسکونی',
+    trackingCode: 'DSK-1405-90123',
+    dateLabel: '۱۴۰۵/۰۵/۱۲',
+    tags: ['املاک'],
+    partyOneRole: 'فروشنده',
+    partyOneName: 'اکبر تهرانی',
+    partyOneId: '0011223344',
+    partyTwoRole: 'خریدار',
+    partyTwoName: 'مینا کاظمی',
+    partyTwoId: '0055667788',
+    clauses: ['ماده ۱: انتقال مالکیت رسمی طبق توافق انجام می‌شود.'],
+    filename: 'deskoplus-DSK-1405-90123.docx',
+    lang: 'fa',
+    smartHeaderPreset: 'realestate_agency',
+    smartFramePreset: 'notary_ornate',
+  });
+  const loadedRe = await JSZip.loadAsync(
+    await zipRe.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+  );
+  const xmlRe = await loadedRe.file('word/document.xml')!.async('string');
+  assert.ok(xmlRe.includes('مبایعه‌نامه و اجاره‌نامه تخصصی املاک'));
+  assert.ok(xmlRe.includes('<w:pgBorders') && xmlRe.includes('w:val="double"'));
+
+  const zipCert = buildContractDocxArchive({
+    title: 'Certificate of Excellence',
+    trackingCode: 'DSK-2026-99001',
+    dateLabel: '2026/08/10',
+    tags: ['Award'],
+    partyOneRole: 'Issuer',
+    partyOneName: 'DeskoPlus Guild',
+    partyOneId: '101010',
+    partyTwoRole: 'Recipient',
+    partyTwoName: 'Nima Azizi',
+    partyTwoId: '202020',
+    clauses: ['Granted in recognition of outstanding leadership.'],
+    filename: 'deskoplus-cert.docx',
+    lang: 'en',
+    smartHeaderPreset: 'certificate_award',
+  });
+  const loadedCert = await JSZip.loadAsync(
+    await zipCert.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+  );
+  const xmlCert = await loadedCert.file('word/document.xml')!.async('string');
+  assert.ok(xmlCert.includes('OFFICIAL CERTIFICATE &amp; MERIT AWARD'));
+});
+
+function createMemoryStorage(): StorageLike {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k: string) => (map.has(k) ? map.get(k)! : null),
+    setItem: (k: string, v: string) => {
+      map.set(k, v);
+    },
+    removeItem: (k: string) => {
+      map.delete(k);
+    },
+  };
+}
+
+test('phone-only account DB persists plan, archive docs & tracking codes across sign-out and auto-expires past due dates', () => {
+  const store = createMemoryStorage();
+  const baseNow = Date.parse('2026-05-01T10:00:00.000Z');
+
+  // Validates strict Iranian phone normalization and rejects emails / malformed inputs
+  assert.equal(normalizeIranianPhone('۰۹۱۲-۳۴۵-۶۷۸۹'), '09123456789');
+  assert.equal(normalizeIranianPhone('+989123456789'), '09123456789');
+  assert.equal(isValidIranianPhone('09123456789'), true);
+  assert.equal(isValidIranianPhone('user@deskoplus.ir'), false);
+  assert.equal(isValidIranianPhone('0912345'), false);
+  assert.throws(() => loginWithPhone('user@deskoplus.ir', { storage: store, nowMs: baseNow }));
+
+  // First login registers phone in deskoplus_users_db and sets deskoplus_active_phone
+  const loginRes = loginWithPhone('۰۹۱۲۱۱۱۲۲۳۳', { storage: store, nowMs: baseNow, fullName: 'مریم رضایی' });
+  assert.equal(loginRes.record.phone, '09121112233');
+  assert.equal(loginRes.record.plan, 'free');
+  assert.equal(store.getItem(DESKO_ACTIVE_PHONE_KEY), '09121112233');
+  assert.ok(store.getItem(DESKO_USERS_DB_KEY)?.includes('09121112233'));
+
+  // Upgrade to Ultra 90d and sync archive doc + tracking code
+  const upgraded = updateUserPlanInDb('09121112233', 'ultra', 3, { storage: store, nowMs: baseNow });
+  assert.equal(upgraded.plan, 'ultra');
+  assert.equal(upgraded.planDurationMonths, 3);
+
+  syncUserArchiveDocInDb(
+    '09121112233',
+    {
+      id: 'doc-test-1',
+      templateId: 'rent-residential',
+      trackingCode: 'DSK-1405-55555',
+      title: 'قرارداد تست',
+      createdAt: '۱۴۰۵/۰۲/۱۱',
+      savedAtIso: new Date(baseNow).toISOString(),
+      expiresAtIso: new Date(baseNow + 7 * 86400_000).toISOString(),
+      isPermanent: false,
+      values: { partyOneName: 'الف', partyTwoName: 'ب' },
+      clauses: ['ماده ۱: تست'],
+    },
+    {
+      trackingCode: 'DSK-1405-55555',
+      title: 'قرارداد تست',
+      dateDisplay: '۱۴۰۵/۰۲/۱۱',
+      party1Summary: 'الف',
+      party2Summary: 'ب',
+      issuedAtIso: new Date(baseNow).toISOString(),
+    },
+    store
+  );
+
+  // Logout removes ONLY active phone pointer; DB remains intact
+  logoutActiveUser(store);
+  assert.equal(store.getItem(DESKO_ACTIVE_PHONE_KEY), null);
+  assert.ok(store.getItem(DESKO_USERS_DB_KEY)?.includes('DSK-1405-55555'));
+  assert.equal(getActiveUserFromDb(store, baseNow).record, null);
+
+  // Re-login restores Ultra plan, saved doc, and tracking code immediately
+  const relogin = loginWithPhone('09121112233', { storage: store, nowMs: baseNow + 3600_000 });
+  assert.equal(relogin.record.plan, 'ultra');
+  assert.equal(relogin.record.archiveDocuments.length, 1);
+  assert.equal(relogin.record.trackingCodes[0]?.trackingCode, 'DSK-1405-55555');
+
+  // Strict timestamp expiration auto-downgrades past planExpiresAt
+  const after95Days = baseNow + 95 * 24 * 60 * 60 * 1000;
+  const expCheck = enforceRecordExpiration(relogin.record, after95Days);
+  assert.equal(expCheck.expiredFrom, 'ultra');
+  assert.equal(expCheck.record.plan, 'free');
+
+  const activeAfterExpiry = getActiveUserFromDb(store, after95Days);
+  assert.equal(activeAfterExpiry.expiredFrom, 'ultra');
+  assert.equal(activeAfterExpiry.record?.plan, 'free');
+
+  // Admin resume quota reset clears monthly count
+  const withQuota = updateUserPlanInDb('09121112233', 'pro', 1, { storage: store, nowMs: after95Days });
+  assert.equal(withQuota.plan, 'pro');
+  const resetQuota = resetUserResumeQuotaInDb('09121112233', store, after95Days);
+  assert.equal(resetQuota?.monthlyResumeCount, 0);
+});
+
+test('unified stamps, smart headers, and border frames span Free, Pro, and Ultra tiers cleanly', () => {
+  const inkTiers = new Set(STAMP_PRESETS.map((s) => s.tier));
+  assert.ok(inkTiers.has('free') && inkTiers.has('pro') && inkTiers.has('ultra'));
+
+  const headerTiers = new Set(SMART_HEADER_PRESETS.map((h) => h.tier));
+  assert.ok(headerTiers.has('free') && headerTiers.has('pro') && headerTiers.has('ultra'));
+
+  const frameTiers = new Set(BORDER_FRAME_PRESETS.map((f) => f.tier));
+  assert.ok(frameTiers.has('free') && frameTiers.has('pro') && frameTiers.has('ultra'));
+});
+
+test('interactive watermark scale and coordinates pass safely through DOCX archive builder', async () => {
+  const zip = buildContractDocxArchive({
+    title: 'قرارداد با واترمارک تعاملی',
+    trackingCode: 'DSK-1405-61111',
+    dateLabel: '۱۴۰۵/۰۵/۲۰',
+    tags: ['محرمانه'],
+    partyOneRole: 'کارفرما',
+    partyOneName: 'شرکت تست',
+    partyOneId: '1010101010',
+    partyTwoRole: 'مجری',
+    partyTwoName: 'سارا محمدی',
+    partyTwoId: '0022334455',
+    clauses: ['ماده ۱: تنظیم با واترمارک قابل تنظیم.'],
+    filename: 'deskoplus-wm.docx',
+    lang: 'fa',
+    watermarkConfig: {
+      enabled: true,
+      text: 'نسخه اختصاصی',
+      mode: 'corner',
+      opacity: 0.25,
+      rotation: -18,
+      scale: 1.45,
+      x: 42,
+      y: 55,
+    },
+  });
+  const buf = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  const loaded = await JSZip.loadAsync(buf);
+  const xml = await loaded.file('word/document.xml')!.async('string');
+  assert.ok(xml.includes('نسخه اختصاصی'));
+});
 
