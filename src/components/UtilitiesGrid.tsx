@@ -10,10 +10,13 @@ import {
   ExternalLink,
   FileSpreadsheet,
   FileText,
+  FileUser,
   Gem,
   Landmark,
   Receipt,
   Scale,
+  Share2,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { handleSheenMouseMove, useSanadino } from '../context/SanadinoContext';
@@ -37,28 +40,31 @@ interface UtilityCardMeta {
   descFa: string;
   descEn: string;
   badgeStyle: string;
+  isPopular?: boolean;
 }
 
 export const UTILITY_CARDS: UtilityCardMeta[] = [
   {
     id: 'receipt',
     icon: Receipt,
-    titleFa: 'رسیدساز سریع (عمودی POS / A4)',
+    titleFa: 'رسیدساز سریع (عمودی POS / بلوبانکی)',
     titleEn: 'Quick Payment Receipt',
-    descFa: 'ساخت رسید فوری POS یا افقی با خروجی گالری و PDF',
-    descEn: 'Vertical POS & A4 receipt card with PNG & PDF export',
+    descFa: 'ساخت رسید فوری POS، کارت‌به‌کارت مینیمال یا A4 با اقلام ردیفی',
+    descEn: 'Vertical POS, Blu-style slip & A4 receipt with itemized rows',
     badgeStyle:
       'bg-gradient-to-br from-emerald-50 to-emerald-100/90 dark:from-emerald-950/75 dark:to-emerald-900/45 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-700/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_4px_10px_-2px_rgba(16,185,129,0.2)]',
+    isPopular: true,
   },
   {
     id: 'invoice',
     icon: FileSpreadsheet,
-    titleFa: 'فاکتورساز فروشگاهی و رسمی',
-    titleEn: 'Pro Invoice Generator',
-    descFa: 'ردیف کالا، تخفیف، ۱۰٪ ارزش افزوده و خروجی POS/A4',
-    descEn: 'Line items, discounts, 10% VAT & POS / A4 PDF export',
+    titleFa: 'فاکتورساز حرفه‌ای و فریلنسری',
+    titleEn: 'Pro & Freelance Invoice',
+    descFa: 'ردیف خدمات طراحی سایت/هاست/دامنه، پیش‌پرداخت، ۱۰٪ مالیات و PDF',
+    descEn: 'Freelance presets, line items, milestones, 10% VAT & PDF',
     badgeStyle:
       'bg-gradient-to-br from-blue-50 to-sky-100/90 dark:from-blue-950/75 dark:to-sky-900/45 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-700/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_4px_10px_-2px_rgba(37,99,235,0.2)]',
+    isPopular: true,
   },
   {
     id: 'mahriyeh',
@@ -146,7 +152,7 @@ function renderUtilityComponent(id: UtilityToolId | null) {
 }
 
 export const UtilityToolPage: React.FC<{ toolId: UtilityToolId }> = ({ toolId }) => {
-  const { lang, navigateTo, openTemplateInStudio } = useSanadino();
+  const { lang, navigateTo, openTemplateInStudio, copyDeepLink } = useSanadino();
   const isEn = lang === 'en';
   const meta = UTILITY_CARDS.find((c) => c.id === toolId) ?? UTILITY_CARDS[0];
   const guide = UTILITY_GUIDES[meta.id];
@@ -155,14 +161,25 @@ export const UtilityToolPage: React.FC<{ toolId: UtilityToolId }> = ({ toolId })
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => navigateTo({ name: 'home' }, 'utilities')}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] text-xs sm:text-sm font-bold text-[#0F1E3D] dark:text-slate-100 hover:border-[#0F1E3D] cursor-pointer"
-        >
-          {isEn ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
-          <span>{isEn ? 'All Office Utilities' : 'بازگشت به همه ابزارک‌ها'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigateTo({ name: 'home' }, 'utilities')}
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] text-xs sm:text-sm font-bold text-[#0F1E3D] dark:text-slate-100 hover:border-[#0F1E3D] cursor-pointer"
+          >
+            {isEn ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+            <span>{isEn ? 'All Office Utilities' : 'بازگشت به همه ابزارک‌ها'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void copyDeepLink('tool', meta.id)}
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F1E3D] cursor-pointer"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>{isEn ? 'Share' : 'اشتراک‌گذاری'}</span>
+          </button>
+        </div>
 
         <div className="flex flex-wrap gap-1.5">
           {UTILITY_CARDS.filter((c) => c.id !== toolId).map((other) => (
@@ -170,7 +187,7 @@ export const UtilityToolPage: React.FC<{ toolId: UtilityToolId }> = ({ toolId })
               key={other.id}
               type="button"
               onClick={() => navigateTo({ name: 'tool', toolId: other.id })}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-[#131A29] text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-[#0F1E3D] cursor-pointer"
+              className="min-h-[40px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-[#131A29] text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-[#0F1E3D] cursor-pointer"
             >
               {isEn ? other.titleEn : other.titleFa.split(' (')[0]}
             </button>
@@ -185,10 +202,18 @@ export const UtilityToolPage: React.FC<{ toolId: UtilityToolId }> = ({ toolId })
           >
             <Icon className="w-6 h-6" />
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-              {isEn ? meta.titleEn : meta.titleFa}
-            </h1>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
+                {isEn ? meta.titleEn : meta.titleFa}
+              </h1>
+              {meta.isPopular && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-700 dark:text-amber-300">
+                  <Sparkles className="w-3 h-3" />
+                  <span>{isEn ? 'Popular' : 'پرطرفدار'}</span>
+                </span>
+              )}
+            </div>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
               {isEn ? meta.descEn : meta.descFa}
             </p>
@@ -235,7 +260,7 @@ export const UtilityToolPage: React.FC<{ toolId: UtilityToolId }> = ({ toolId })
             <button
               type="button"
               onClick={() => navigateTo({ name: 'blog', slug: guide.linkedBlogSlug })}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] text-xs font-bold text-[#0F1E3D] dark:text-blue-200 hover:border-[#0F1E3D] flex items-center gap-2 cursor-pointer"
+              className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] text-xs font-bold text-[#0F1E3D] dark:text-blue-200 hover:border-[#0F1E3D] flex items-center gap-2 cursor-pointer"
             >
               <BookOpen className="w-4 h-4" />
               <span>{isEn ? 'Read Full Legal Guide' : 'مطالعه مقاله کامل آموزشی'}</span>
@@ -245,7 +270,7 @@ export const UtilityToolPage: React.FC<{ toolId: UtilityToolId }> = ({ toolId })
               <button
                 type="button"
                 onClick={() => openTemplateInStudio(guide.linkedTemplateId!)}
-                className="px-4 py-2.5 rounded-xl bg-[#0F1E3D] text-white text-xs font-bold hover:bg-[#162C5A] flex items-center gap-2 cursor-pointer"
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F1E3D] text-white text-xs font-bold hover:bg-[#162C5A] flex items-center gap-2 cursor-pointer"
               >
                 <FileText className="w-4 h-4" />
                 <span>{isEn ? 'Draft Contract in Studio' : 'تنظیم قرارداد مرتبط در استودیو'}</span>
@@ -259,7 +284,7 @@ export const UtilityToolPage: React.FC<{ toolId: UtilityToolId }> = ({ toolId })
 };
 
 export const UtilitiesGrid: React.FC = () => {
-  const { lang, navigateTo } = useSanadino();
+  const { lang, navigateTo, copyDeepLink } = useSanadino();
   const isEn = lang === 'en';
   const [activeToolId, setActiveToolId] = useState<UtilityToolId | null>(null);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
@@ -286,13 +311,13 @@ export const UtilitiesGrid: React.FC = () => {
         <div className="max-w-3xl">
           <p className="text-xs font-semibold text-[#0F1E3D] dark:text-blue-300 mb-1">
             {isEn
-              ? 'DeskoPlus Free Utilities · No Sign-In Required'
-              : 'ابزارک‌های جمع‌شونده دسکو پلاس · رایگان و بدون نیاز به ورود'}
+              ? 'DeskoPlus Freelance & Office Utilities · Free Live Preview'
+              : 'ابزارک‌های جمع‌شونده دسکو پلاس · پیش‌نمایش زنده و رایگان'}
           </p>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+          <h2 className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-slate-900 dark:text-white">
             {isEn
-              ? 'Essential Office, Mahriyeh & Financial Calculators'
-              : 'ابزارک‌های کاربردی، مهریه و محاسبه‌گرهای هوشمند'}
+              ? 'Freelance Invoicing, Receipts, Resume & Legal Calculators'
+              : 'فاکتورساز فریلنسری، رسیدساز، رزومه‌ساز و محاسبه‌گرهای هوشمند'}
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5">
             {isEn
@@ -316,20 +341,37 @@ export const UtilitiesGrid: React.FC = () => {
                   <activeMeta.icon className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                    {isEn ? activeMeta.titleEn : activeMeta.titleFa}
-                  </h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                      {isEn ? activeMeta.titleEn : activeMeta.titleFa}
+                    </h3>
+                    {activeMeta.isPopular && (
+                      <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-amber-700 dark:text-amber-300 shrink-0">
+                        <Sparkles className="w-3 h-3" />
+                        <span>{isEn ? 'Popular' : 'پرطرفدار'}</span>
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                     {isEn ? activeMeta.descEn : activeMeta.descFa}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void copyDeepLink('tool', activeMeta.id)}
+                  className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-[#0D1322] text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F1E3D] flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Share' : 'اشتراک‌گذاری'}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => navigateTo({ name: 'tool', toolId: activeMeta.id })}
-                  className="px-3 py-1.5 rounded-xl border border-[#0F1E3D]/25 dark:border-blue-400/40 bg-white/90 dark:bg-[#0D1322] text-xs font-bold text-[#0F1E3D] dark:text-blue-200 hover:border-[#0F1E3D] flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#0F1E3D]/25 dark:border-blue-400/40 bg-white/90 dark:bg-[#0D1322] text-xs font-bold text-[#0F1E3D] dark:text-blue-200 hover:border-[#0F1E3D] flex items-center gap-1.5 cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>{isEn ? 'Dedicated Page' : 'صفحه اختصاصی ابزارک'}</span>
@@ -339,7 +381,7 @@ export const UtilitiesGrid: React.FC = () => {
                   type="button"
                   onClick={() => setActiveToolId(null)}
                   aria-label={isEn ? 'Close utility' : 'بستن ابزارک'}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-[#0D1322] text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F1E3D] flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-[#0D1322] text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F1E3D] flex items-center gap-1.5 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                   <span>{isEn ? 'Close' : 'بستن'}</span>
@@ -351,7 +393,7 @@ export const UtilitiesGrid: React.FC = () => {
           </div>
         )}
 
-        {/* Compact Collapsible Closed Launcher Cards Grid */}
+        {/* Compact Collapsible Closed Launcher Cards Grid + Flagship Resume Builder Card (3x3 Symmetrical Grid) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {UTILITY_CARDS.map((card) => {
             const Icon = card.icon;
@@ -365,7 +407,7 @@ export const UtilitiesGrid: React.FC = () => {
                 aria-expanded={isOpen}
                 onMouseMove={handleSheenMouseMove}
                 onClick={() => handleToggleTool(card.id)}
-                className={`sheen-card liquid-glass-card rounded-2xl p-4 sm:p-5 text-start transition-all flex items-center justify-between gap-3.5 cursor-pointer ${
+                className={`sheen-card liquid-glass-card rounded-2xl p-4 sm:p-5 text-start transition-all flex items-center justify-between gap-3.5 min-h-[84px] cursor-pointer ${
                   isOpen
                     ? 'border-2 border-[#0F1E3D] dark:border-blue-400'
                     : 'border border-slate-200/85 dark:border-slate-800/90 hover:border-[#0F1E3D]/45 dark:hover:border-blue-400/50'
@@ -379,9 +421,16 @@ export const UtilitiesGrid: React.FC = () => {
                   </div>
 
                   <div className="min-w-0">
-                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                      {isEn ? card.titleEn : card.titleFa}
-                    </h3>
+                    <div className="flex items-center gap-1.5">
+                      <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                        {isEn ? card.titleEn : card.titleFa}
+                      </h3>
+                      {card.isPopular && (
+                        <span className="shrink-0 text-[10px] font-extrabold text-amber-700 dark:text-amber-300">
+                          {isEn ? '· Popular' : '· پرطرفدار'}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
                       {isEn ? card.descEn : card.descFa}
                     </p>
@@ -389,7 +438,7 @@ export const UtilitiesGrid: React.FC = () => {
                 </div>
 
                 <span
-                  className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
+                  className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
                     isOpen
                       ? 'bg-[#0F1E3D] text-white border-[#0F1E3D]'
                       : 'border-slate-200 dark:border-slate-700 bg-white/75 dark:bg-[#0D1322] text-slate-500 dark:text-slate-300'
@@ -404,8 +453,44 @@ export const UtilitiesGrid: React.FC = () => {
               </button>
             );
           })}
+
+          {/* 9th Card: Standalone Flagship Pro Resume Builder */}
+          <button
+            type="button"
+            data-testid="utility-card-resume-builder"
+            onMouseMove={handleSheenMouseMove}
+            onClick={() => navigateTo({ name: 'resume_builder' })}
+            className="sheen-card liquid-glass-card rounded-2xl p-4 sm:p-5 text-start transition-all flex items-center justify-between gap-3.5 min-h-[84px] border border-amber-300/60 dark:border-amber-700/45 hover:border-amber-500 cursor-pointer"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 bg-gradient-to-br from-amber-50 to-orange-100 dark:from-amber-950/75 dark:to-amber-900/45 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-700/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_4px_10px_-2px_rgba(217,119,6,0.2)]">
+                <FileUser className="w-5 h-5" />
+              </div>
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                    {isEn ? 'Pro Resume Builder (8 Templates)' : 'رزومه‌ساز پیشرفته (۸ قالب رنگی)'}
+                  </h3>
+                  <span className="shrink-0 text-[10px] font-extrabold text-amber-700 dark:text-amber-300">
+                    {isEn ? '· Popular' : '· پرطرفدار'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
+                  {isEn
+                    ? 'ATS score, AI Polish, live QR code & clean bilingual PDF'
+                    : 'امتیاز ATS، ویرایشگر هوشمند، QR زنده و خروجی دوزبانه'}
+                </p>
+              </div>
+            </div>
+
+            <span className="w-9 h-9 rounded-xl border border-amber-300/70 dark:border-amber-700/50 bg-amber-50/80 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <ExternalLink className="w-4 h-4" />
+            </span>
+          </button>
         </div>
       </div>
     </section>
   );
 };
+

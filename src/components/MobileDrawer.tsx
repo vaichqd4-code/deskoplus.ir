@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Archive,
   BookOpen,
+  Briefcase,
   Calculator,
   CreditCard,
   FileSignature,
@@ -12,6 +13,7 @@ import {
   Moon,
   Scale,
   Shield,
+  ShieldCheck,
   Sun,
   X,
 } from 'lucide-react';
@@ -29,6 +31,7 @@ export const MobileDrawer: React.FC = () => {
     setLang,
     navigateTo,
     setSupportOpen,
+    setTrackingVerifyOpen,
     setAuthOpen,
     user,
   } = useSanadino();
@@ -127,9 +130,26 @@ export const MobileDrawer: React.FC = () => {
               type="button"
               onClick={() => {
                 setMobileDrawerOpen(false);
+                navigateTo({ name: 'resume_builder' });
+              }}
+              className="w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-indigo-900 dark:text-sky-200 bg-indigo-50/80 dark:bg-[#131B2E] border border-indigo-200/80 dark:border-[#1E3A6E] mt-1.5 cursor-pointer"
+            >
+              <span className="flex items-center gap-3">
+                <Briefcase className="w-4 h-4 shrink-0 text-indigo-600 dark:text-sky-300" />
+                <span>{isEn ? 'Pro Resume Builder' : 'رزومه‌ساز پیشرفته'}</span>
+              </span>
+              <span className="text-[11px] font-extrabold text-amber-600 dark:text-amber-300">
+                {isEn ? 'Popular' : 'پرطرفدار'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileDrawerOpen(false);
                 navigateTo({ name: 'archive' });
               }}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-[#0F1E3D] dark:text-blue-200 bg-blue-50/70 dark:bg-[#131B2E] border border-blue-200/70 dark:border-[#1E3A6E] mt-1.5 cursor-pointer"
+              className="w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-[#0F1E3D] dark:text-blue-200 bg-blue-50/70 dark:bg-[#131B2E] border border-blue-200/70 dark:border-[#1E3A6E] mt-1.5 cursor-pointer"
             >
               <span className="flex items-center gap-3">
                 <Archive className="w-4 h-4 shrink-0" />
@@ -138,6 +158,18 @@ export const MobileDrawer: React.FC = () => {
               <span className="px-2 py-0.5 rounded-lg bg-[#0F1E3D] text-white text-[11px] font-bold">
                 {savedCount}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileDrawerOpen(false);
+                setTrackingVerifyOpen(true);
+              }}
+              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-50/75 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 mt-1.5 cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>{isEn ? 'Verify Tracking Code' : 'استعلام اصالت و کد رهگیری سند'}</span>
             </button>
           </nav>
 
@@ -181,7 +213,7 @@ export const MobileDrawer: React.FC = () => {
             <div className="px-3.5 py-2.5 rounded-xl bg-slate-100/85 dark:bg-[#131B2E] flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
                 <Globe className="w-4 h-4 text-[#0F1E3D] dark:text-blue-300" />
-                <span>{isEn ? 'Language' : 'زبان رابط'}</span>
+                <span>Language</span>
               </span>
               <div className="flex gap-1 p-0.5 rounded-lg bg-white dark:bg-[#0D1322] border border-slate-200 dark:border-slate-700">
                 <button

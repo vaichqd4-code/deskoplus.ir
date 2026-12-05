@@ -9,12 +9,13 @@ import {
   CheckCircle2,
   Clock,
   FileSignature,
+  FileSpreadsheet,
+  FileUser,
   Lightbulb,
   PenTool,
   Scale,
   Share2,
 } from 'lucide-react';
-import { DESKOPLUS_LOGO_URL } from '../data/defaultData';
 import { localizeBlogPost } from '../data/translations';
 import { useSanadino } from '../context/SanadinoContext';
 import { formatLocaleDigits } from '../utils/numberToPersianWords';
@@ -25,7 +26,7 @@ interface BlogArticlePageProps {
 }
 
 export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
-  const { lang, blogPosts, navigateTo, openTemplateInStudio, settings, showToast } = useSanadino();
+  const { lang, blogPosts, navigateTo, openTemplateInStudio, copyDeepLink } = useSanadino();
   const isEn = lang === 'en';
   const [readProgress, setReadProgress] = useState(0);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
@@ -74,22 +75,8 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
     );
   }
 
-  const handleShare = async () => {
-    const url = `${window.location.origin}${window.location.pathname}#blog/${encodeURIComponent(post.id)}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: post.title, text: post.excerpt, url });
-        return;
-      }
-    } catch {
-      // fall through to clipboard
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast(isEn ? 'Article link copied to clipboard.' : 'لینک مقاله در حافظه کپی شد.');
-    } catch {
-      showToast(url);
-    }
+  const handleShare = () => {
+    void copyDeepLink('article', post.id);
   };
 
   const scrollToSection = (sectionId: string) => {
@@ -101,13 +88,12 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
 
   const BackIcon = isEn ? ArrowLeft : ArrowRight;
   const ForwardArrow = isEn ? ArrowRight : ArrowLeft;
-  const logoSrc = settings.logoDataUrl || DESKOPLUS_LOGO_URL;
   const hasSections = Array.isArray(post.sections) && post.sections.length > 0;
 
   return (
     <div className="min-h-[80vh] pb-16">
       {/* Sticky Reading Progress & Editorial Bar */}
-      <div className="sticky top-[68px] z-30 bg-white/92 dark:bg-[#0B0F19]/92 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+      <div className="sticky top-[56px] sm:top-[64px] z-30 bg-white/92 dark:bg-[#0B0F19]/92 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
         <div
           className="h-[3px] bg-gradient-to-r from-[#0F1E3D] via-blue-600 to-violet-600 transition-all duration-150"
           style={{ width: `${readProgress}%` }}
@@ -145,14 +131,6 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
               <BookOpen className="w-3.5 h-3.5" />
               <span>{post.category}</span>
             </span>
-            <span className="inline-flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-200">
-              <PenTool className="w-3.5 h-3.5 text-[#0F1E3D] dark:text-blue-300" />
-              <span>
-                {isEn
-                  ? `Author: ${post.author || 'Younes Hayati'}`
-                  : `نویسنده: ${post.author || 'یونس حیاتی'}`}
-              </span>
-            </span>
             <span className="inline-flex items-center gap-1">
               <Clock className="w-3.5 h-3.5" />
               <span>{post.readTime}</span>
@@ -172,22 +150,26 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
           </p>
         </header>
 
-        {/* Article Visual Cover (Custom Image or Tailored Topic SVG) */}
-        <div className="relative rounded-3xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-lg">
+        {/* Instant 0ms Editorial Vector Cover or Custom Uploaded Photo */}
+        <div className="relative aspect-[16/10] max-h-[440px] w-full rounded-3xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-lg bg-slate-100 dark:bg-slate-800/80">
           {post.coverImage && !heroImgFailed ? (
             <img
               src={post.coverImage}
               alt={post.title}
+              loading="eager"
+              decoding="async"
               referrerPolicy="no-referrer"
               onError={() => setHeroImgFailed(true)}
-              className="w-full max-h-[420px] object-cover"
+              className="w-full h-full object-cover"
             />
           ) : (
-            <BlogTopicSvg topic={post.svgTopic} variant={post.svgVariant} size="hero" />
+            <BlogTopicSvg
+              topic={post.svgTopic}
+              postId={post.id}
+              variant={post.svgVariant}
+              size="hero"
+            />
           )}
-          <div className="absolute bottom-3 end-3 w-8 h-8 rounded-xl bg-white/95 border border-slate-200 p-1 shadow">
-            <img src={logoSrc} alt="DeskoPlus" className="w-full h-full object-contain" />
-          </div>
         </div>
 
         {/* Main Article Body */}
@@ -341,47 +323,90 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
             </div>
           )}
 
-          {/* Auto-Linked CTA Box (Tool + Template Studio) */}
-          <div className="pt-6 mt-6 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-extrabold text-slate-900 dark:text-white">
-                {isEn
-                  ? 'Apply This Guide Directly on DeskoPlus'
-                  : 'اقدام عملی و فوری در ابزارک و استودیوی دسکو پلاس'}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {isEn
-                  ? 'Launch the paired calculator or draft this exact contract with editable Word & PDF exports.'
-                  : 'محاسبه فوری ارقام یا تنظیم قرارداد استاندارد با خروجی Word لایه‌باز، PDF و امضای آنلاین.'}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {post.linkedTool && (
+          {/* Auto-Linked CTA Box (Tool + Template Studio + Resume & Freelance Tools) */}
+          <div className="pt-6 mt-6 border-t border-slate-200 dark:border-slate-800 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {isEn
+                    ? 'Apply This Guide Directly on DeskoPlus'
+                    : 'اقدام عملی و فوری در ابزارک و استودیوی دسکو پلاس'}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {isEn
+                    ? 'Launch the paired calculator or draft this exact contract with editable Word & PDF exports.'
+                    : 'محاسبه فوری ارقام یا تنظیم قرارداد استاندارد با خروجی Word لایه‌باز، PDF و امضای آنلاین.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                {post.linkedTool && (
+                  <button
+                    type="button"
+                    onClick={() => navigateTo({ name: 'tool', toolId: post.linkedTool! })}
+                    className="min-h-[42px] px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#0D1322] text-xs font-bold text-[#0F1E3D] dark:text-blue-200 hover:border-[#0F1E3D] flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Calculator className="w-4 h-4" />
+                    <span>{isEn ? 'Open Related Calculator' : 'ورود به ابزارک مرتبط'}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => navigateTo({ name: 'tool', toolId: post.linkedTool! })}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#0D1322] text-xs font-bold text-[#0F1E3D] dark:text-blue-200 hover:border-[#0F1E3D] flex items-center gap-1.5 cursor-pointer"
+                  onClick={() =>
+                    post.linkedTemplate
+                      ? openTemplateInStudio(post.linkedTemplate)
+                      : navigateTo({ name: 'home' }, 'studio')
+                  }
+                  className="btn-navy-tactile min-h-[42px] text-white text-xs sm:text-sm font-bold px-5 py-3 rounded-xl flex items-center gap-2 cursor-pointer"
                 >
-                  <Calculator className="w-4 h-4" />
-                  <span>{isEn ? 'Open Related Calculator' : 'ورود به ابزارک مرتبط'}</span>
+                  <FileSignature className="w-4 h-4" />
+                  <span>{isEn ? 'Draft Contract in Studio' : 'تنظیم قرارداد مرتبط در استودیو'}</span>
+                  <ForwardArrow className="w-4 h-4" />
                 </button>
-              )}
+              </div>
+            </div>
 
-              <button
-                type="button"
-                onClick={() =>
-                  post.linkedTemplate
-                    ? openTemplateInStudio(post.linkedTemplate)
-                    : navigateTo({ name: 'home' }, 'studio')
-                }
-                className="btn-navy-tactile text-white text-xs sm:text-sm font-bold px-5 py-3 rounded-xl flex items-center gap-2 cursor-pointer"
-              >
-                <FileSignature className="w-4 h-4" />
-                <span>{isEn ? 'Draft Contract in Studio' : 'تنظیم قرارداد مرتبط در استودیو'}</span>
-                <ForwardArrow className="w-4 h-4" />
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800 px-4 py-3 text-xs">
+              <span className="font-bold text-slate-700 dark:text-slate-200">
+                {isEn
+                  ? 'More productivity tools for freelancers & job seekers:'
+                  : 'ابزارهای پرکاربرد فریلنسری و استخدامی دسکو پلاس:'}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigateTo({ name: 'resume_builder' })}
+                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] font-bold text-[#0F1E3D] dark:text-blue-200 hover:border-[#0F1E3D] cursor-pointer"
+                >
+                  <FileUser className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Pro Resume Builder' : 'رزومه‌ساز پیشرفته + QR'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo({ name: 'tool', toolId: 'invoice' })}
+                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] font-bold text-[#0F1E3D] dark:text-blue-200 hover:border-[#0F1E3D] cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Freelance Invoice Generator' : 'فاکتورساز رسمی و فریلنسری'}</span>
+                </button>
+              </div>
             </div>
           </div>
+
+          {/* Subtle Bottom Author Attribution Footer */}
+          <footer className="pt-4 border-t border-slate-100 dark:border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <PenTool className="w-3.5 h-3.5 text-slate-400" />
+              <span>
+                {isEn
+                  ? `Author: ${post.author || 'Younes Hayati'}`
+                  : `نویسنده: ${post.author || 'یونس حیاتی'}`}
+              </span>
+            </span>
+            <span>
+              {isEn ? 'DeskoPlus Legal & Business Knowledge Base' : 'دانشنامه رسمی دسکو پلاس'}
+            </span>
+          </footer>
         </div>
 
         {/* Related Articles */}
@@ -399,24 +424,28 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
                   className="text-start rounded-2xl liquid-glass-card border border-slate-200 dark:border-slate-800 overflow-hidden hover:border-[#0F1E3D]/60 transition-colors cursor-pointer flex flex-col justify-between"
                 >
                   <div>
-                    {rel.coverImage && !failedRelated[rel.id] ? (
-                      <img
-                        src={rel.coverImage}
-                        alt={rel.title}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        onError={() =>
-                          setFailedRelated((prev) => ({ ...prev, [rel.id]: true }))
-                        }
-                        className="w-full h-32 object-cover"
-                      />
-                    ) : (
-                      <BlogTopicSvg
-                        topic={rel.svgTopic}
-                        variant={rel.svgVariant}
-                        size="thumb"
-                      />
-                    )}
+                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100 dark:bg-slate-800/80">
+                      {rel.coverImage && !failedRelated[rel.id] ? (
+                        <img
+                          src={rel.coverImage}
+                          alt={rel.title}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setFailedRelated((prev) => ({ ...prev, [rel.id]: true }))
+                          }
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <BlogTopicSvg
+                          topic={rel.svgTopic}
+                          postId={rel.id}
+                          variant={rel.svgVariant}
+                          size="thumb"
+                        />
+                      )}
+                    </div>
                     <div className="p-3.5 space-y-1.5">
                       <span className="text-[11px] font-bold text-[#0F1E3D] dark:text-blue-300">
                         {rel.category}

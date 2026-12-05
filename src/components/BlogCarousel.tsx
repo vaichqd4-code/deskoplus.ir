@@ -1,42 +1,34 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Megaphone, PenTool } from 'lucide-react';
-import { DESKOPLUS_LOGO_URL } from '../data/defaultData';
+import { ArrowLeft, ArrowRight, BookOpen, Megaphone } from 'lucide-react';
 import { localizeBlogPost } from '../data/translations';
 import { handleSheenMouseMove, useSanadino } from '../context/SanadinoContext';
 import { BlogPost } from '../types/sanadino';
 import { BlogTopicSvg } from './BlogTopicSvg';
 
-const ArticleCoverVisual: React.FC<{ post: BlogPost; logoSrc: string }> = ({
-  post,
-  logoSrc,
-}) => {
+const ArticleCoverVisual: React.FC<{ post: BlogPost }> = ({ post }) => {
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
-    <div className="relative">
+    <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100 dark:bg-slate-800/80">
       {post.coverImage && !imgFailed ? (
         <img
           src={post.coverImage}
           alt={post.title}
-          loading="lazy"
+          loading="eager"
+          decoding="async"
           referrerPolicy="no-referrer"
           draggable={false}
           onError={() => setImgFailed(true)}
-          className="w-full h-44 object-cover select-none"
+          className="w-full h-full object-cover select-none"
         />
       ) : (
-        <BlogTopicSvg topic={post.svgTopic} variant={post.svgVariant} size="card" />
-      )}
-
-      {/* Subtle DeskoPlus Brand Watermark Badge */}
-      <div className="absolute bottom-2.5 end-2.5 w-7 h-7 rounded-lg bg-white/95 border border-slate-200/80 shadow-xs p-0.5 flex items-center justify-center">
-        <img
-          src={logoSrc || DESKOPLUS_LOGO_URL}
-          alt="DeskoPlus"
-          draggable={false}
-          className="w-full h-full object-contain rounded-md"
+        <BlogTopicSvg
+          topic={post.svgTopic}
+          postId={post.id}
+          variant={post.svgVariant}
+          size="card"
         />
-      </div>
+      )}
     </div>
   );
 };
@@ -56,7 +48,6 @@ export const BlogCarousel: React.FC = () => {
     moved: false,
   });
 
-  const logoSrc = settings.logoDataUrl || DESKOPLUS_LOGO_URL;
   const localizedPosts = blogPosts.map((p) => localizeBlogPost(p, lang));
 
   const adTitle =
@@ -110,7 +101,6 @@ export const BlogCarousel: React.FC = () => {
   }, [blogPosts.length]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    // Allow button clicks without starting aggressive drag unless moved
     dragStateRef.current = {
       active: true,
       startX: e.clientX,
@@ -166,7 +156,7 @@ export const BlogCarousel: React.FC = () => {
                 ? 'DeskoPlus Legal & Business Knowledge Base'
                 : 'وبلاگ آموزشی و راهنمای حقوقی دسکو پلاس'}
             </p>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+            <h2 className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-slate-900 dark:text-white">
               {isEn
                 ? 'Practical Guides on Contracts, Invoicing & Finance'
                 : 'دانشنامه کاربردی قراردادنویسی و امور مالی'}
@@ -205,7 +195,7 @@ export const BlogCarousel: React.FC = () => {
           </a>
         )}
 
-        {/* Smooth Auto-Gliding Infinite Carousel (No buttons, No scrollbar) */}
+        {/* Smooth Auto-Gliding Infinite Carousel */}
         <div
           ref={viewportRef}
           dir="ltr"
@@ -228,10 +218,15 @@ export const BlogCarousel: React.FC = () => {
                 key={`${post.id}-${idx}`}
                 dir={isEn ? 'ltr' : 'rtl'}
                 onMouseMove={handleSheenMouseMove}
-                className="sheen-card shrink-0 w-[285px] sm:w-[320px] rounded-3xl liquid-glass-card border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col justify-between"
+                onClick={() => {
+                  if (!dragStateRef.current.moved) {
+                    navigateTo({ name: 'blog', slug: post.id });
+                  }
+                }}
+                className="sheen-card shrink-0 w-[285px] sm:w-[320px] rounded-3xl liquid-glass-card border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col justify-between cursor-pointer hover:border-[#0F1E3D]/40 transition-colors"
               >
                 <div>
-                  <ArticleCoverVisual post={post} logoSrc={logoSrc} />
+                  <ArticleCoverVisual post={post} />
                   <div className="p-4 space-y-2">
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                       <span className="font-semibold text-[#0F1E3D] dark:text-blue-300">
@@ -250,22 +245,14 @@ export const BlogCarousel: React.FC = () => {
                     <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-3">
                       {post.excerpt}
                     </p>
-
-                    <div className="pt-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      <PenTool className="w-3 h-3 text-[#0F1E3D] dark:text-blue-300 shrink-0" />
-                      <span>
-                        {isEn
-                          ? `By ${post.author || 'Younes Hayati'}`
-                          : `نویسنده: ${post.author || 'یونس حیاتی'}`}
-                      </span>
-                    </div>
                   </div>
                 </div>
 
                 <div className="px-4 pb-4">
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       if (!dragStateRef.current.moved) {
                         navigateTo({ name: 'blog', slug: post.id });
                       }

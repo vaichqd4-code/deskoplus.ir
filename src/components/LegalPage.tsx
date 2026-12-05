@@ -222,7 +222,7 @@ const FAQ_ITEMS_FA: FaqItem[] = [
   {
     category: 'contracts',
     q: '۸. چگونه قالب مناسب یا سربرگ دلخواه را سریع پیدا کنم؟',
-    a: 'در بالای صفحه اصلی بخش «جستجوگر سریع ۲ کلیکی» و در گام اول استودیو کادر جستجوی ۲۷ قالب حقوقی و اداری به همراه ۴ سبک سربرگ (کلاسیک، مدرن، رسمی دادگستری و مینیمال) قرار دارد.',
+    a: 'در بالای صفحه اصلی بخش «جستجوگر سریع ۲ کلیکی» و در گام اول استودیو کادر جستجوی ۲۸ قالب حقوقی و اداری به همراه ۴ سبک سربرگ (کلاسیک، مدرن، رسمی دادگستری و مینیمال) قرار دارد.',
   },
   {
     category: 'contracts',
@@ -282,7 +282,7 @@ const FAQ_ITEMS_FA: FaqItem[] = [
   {
     category: 'contracts',
     q: '۲۰. آیا مقالات آموزشی وبلاگ به قراردادها و ابزارک‌ها متصل هستند؟',
-    a: 'بله. تمام ۱۶ مقاله تخصصی وبلاگ دسکو پلاس دارای راهنمای جامع، چک‌لیست اجرایی و دکمه مستقیم برای باز کردن ابزارک یا قالب قرارداد مرتبط در استودیو هستند.',
+    a: 'بله. تمام ۲۰ مقاله تخصصی وبلاگ دسکو پلاس دارای راهنمای جامع، چک‌لیست اجرایی و دکمه مستقیم برای باز کردن ابزارک یا قالب قرارداد مرتبط در استودیو هستند.',
   },
 ];
 
@@ -324,7 +324,7 @@ const FAQ_ITEMS_EN: FaqItem[] = [
   },
   {
     category: 'contracts',
-    q: '8. How can I find the right template quickly out of 27 templates?',
+    q: '8. How can I find the right template quickly out of 28 templates?',
     a: 'Use the 2-Click Quick Finder in the Hero banner or the searchable gallery in Step 1 of the Contract Studio.',
   },
   {
@@ -385,7 +385,7 @@ const FAQ_ITEMS_EN: FaqItem[] = [
   {
     category: 'contracts',
     q: '20. Do blog guides link straight into contracts and calculators?',
-    a: 'Yes. Every one of the 16 comprehensive blog articles includes direct CTAs launching its paired calculator or studio template.',
+    a: 'Yes. Every one of the 20 comprehensive blog articles includes direct CTAs launching its paired calculator or studio template.',
   },
 ];
 
@@ -490,6 +490,19 @@ export const LegalPage: React.FC<LegalPageProps> = ({ legalType }) => {
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1.5">
             {copy.subtitle}
+          </p>
+        </div>
+
+        <div className="rounded-2xl bg-slate-50 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-700 p-4 text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+          <p className="font-extrabold text-[#0F1E3D] dark:text-blue-200 mb-1">
+            {isEn
+              ? 'Regulatory Clarity Notice (Private Document Preparation Software)'
+              : 'اطلاعیه شفافیت خدمات و حدود قانونی (الزامات اینماد)'}
+          </p>
+          <p>
+            {isEn
+              ? 'DeskoPlus (deskoplus.ir) provides private drafting, formatting, and calculation software. DeskoPlus is not a Notary Public Office, Judiciary portal, or legal representation firm, and none of its templates replace mandatory statutory notarization.'
+              : 'سامانه دسکو پلاس (deskoplus.ir) یک بستر خصوصی نرم‌افزاری برای تنظیم پیش‌نویس قراردادهای عادی (موضوع ماده ۱۰ قانون مدنی)، فاکتور و رزومه است و هیچ‌گونه وابستگی حاکمیتی، قضایی یا دفترخانه اسناد رسمی ندارد. در معاملات نیازمند سند رسمی، مراجعه به دفترخانه اسناد رسمی الزامی است.'}
           </p>
         </div>
 

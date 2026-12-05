@@ -1,8 +1,72 @@
-export type ContractCategory = 'legal' | 'business' | 'admin';
+export type ContractCategory = 'legal' | 'business' | 'freelance' | 'admin';
 export type LanguageMode = 'fa' | 'en';
 export type LetterheadStyle = 'classic' | 'modern' | 'minimal' | 'bilingual';
 export type StampTier = 'free' | 'pro' | 'ultra';
 export type StampInkColor = 'navy' | 'crimson' | 'emerald' | 'gold';
+
+export type SmartHeaderPreset =
+  | 'none'
+  | 'legal_scales'
+  | 'corporate'
+  | 'freelance_finance';
+
+export type SmartFramePreset =
+  | 'none'
+  | 'classic_double'
+  | 'minimal_corner'
+  | 'luxury_gold';
+
+export type WatermarkMode = 'diagonal' | 'tiled' | 'corner';
+
+export interface WatermarkConfig {
+  enabled: boolean;
+  mode: WatermarkMode;
+  text: string;
+  logoDataUrl?: string;
+  opacity: number;
+  rotation: number;
+  color?: string;
+}
+
+export type LineStyle = 'solid' | 'dashed';
+
+export interface LineLayer {
+  id: string;
+  style: LineStyle;
+  color: string;
+  x: number;
+  y: number;
+  widthPct: number;
+  thicknessPx: number;
+  rotation?: number;
+}
+
+export interface ExtraSignatureBox {
+  id: string;
+  label: string;
+  sublabel?: string;
+  signatureDataUrl?: string;
+}
+
+export interface OptionalClauseOption {
+  id: string;
+  titleFa: string;
+  titleEn: string;
+  descriptionFa: string;
+  descriptionEn: string;
+  clauseTextFa: string;
+  clauseTextEn: string;
+}
+
+export interface ClientProfileRecord {
+  id: string;
+  name: string;
+  nationalOrCompanyId: string;
+  phone?: string;
+  address?: string;
+  roleHint?: string;
+  updatedAtIso: string;
+}
 
 export type UtilityToolId =
   | 'mahriyeh'
@@ -65,12 +129,41 @@ export interface ContractTemplate {
   partyTwoRole: string;
   priceToman: number;
   isFree: boolean;
+  isPopular?: boolean;
   tier?: StampTier;
   previewStyle?: LetterheadStyle;
+  iconKey?: string;
   defaultTags: string[];
   fields: ContractFieldDef[];
   clauses: string[];
 }
+
+export type StampShape =
+  | 'urgent-rect'
+  | 'verified-ring'
+  | 'settled-ribbon'
+  | 'truecopy-box'
+  | 'cancelled-diag'
+  | 'gold-rosette'
+  | 'box-note'
+  | 'box-witness'
+  | 'box-attachment'
+  | 'box-cheque'
+  | 'sticker-badge'
+  | 'rect'
+  | 'oval'
+  | 'ribbon'
+  | 'double';
+
+export type StampBoxBorderStyle = 'solid-navy' | 'dashed-gold' | 'double-formal';
+
+export type StickerIconKey =
+  | 'handshake'
+  | 'verified_shield'
+  | 'coins'
+  | 'scales'
+  | 'invoice_check'
+  | 'briefcase';
 
 export interface StampPreset {
   id: string;
@@ -78,7 +171,11 @@ export interface StampPreset {
   labelEn: string;
   tier: StampTier;
   inkColor: StampInkColor;
-  shape: 'rect' | 'oval' | 'ribbon' | 'double';
+  customHex?: string;
+  shape: StampShape;
+  stampKind?: 'stamp' | 'text' | 'sticker';
+  borderStyle?: StampBoxBorderStyle;
+  stickerKey?: StickerIconKey;
 }
 
 export interface StampLayer {
@@ -86,11 +183,16 @@ export interface StampLayer {
   label: string;
   labelEn?: string;
   inkColor: StampInkColor;
+  customHex?: string;
   tier: StampTier;
   x: number;
   y: number;
-  shape?: 'rect' | 'oval' | 'ribbon' | 'double';
-  stampKind?: 'stamp' | 'text';
+  rotation?: number;
+  scale?: number;
+  shape?: StampShape;
+  stampKind?: 'stamp' | 'text' | 'sticker';
+  borderStyle?: StampBoxBorderStyle;
+  stickerKey?: StickerIconKey;
 }
 
 export interface ImageStampLayer {
@@ -100,6 +202,16 @@ export interface ImageStampLayer {
   x: number;
   y: number;
   widthPx: number;
+  rotation?: number;
+}
+
+export interface TrackingRegistryRecord {
+  trackingCode: string;
+  title: string;
+  dateDisplay: string;
+  party1Summary?: string;
+  party2Summary?: string;
+  issuedAtIso: string;
 }
 
 export interface BlogPost {
@@ -187,6 +299,12 @@ export interface SavedDocument {
   values: Record<string, string>;
   clauses: string[];
   letterheadStyle?: LetterheadStyle;
+  smartHeaderPreset?: SmartHeaderPreset;
+  smartFramePreset?: SmartFramePreset;
+  watermarkConfig?: WatermarkConfig;
+  lineLayers?: LineLayer[];
+  extraSignatureBoxes?: ExtraSignatureBox[];
+  qrVerificationEnabled?: boolean;
   selectedTags?: string[];
   stampPos?: SheetPos;
   tagsPos?: SheetPos;
@@ -203,21 +321,55 @@ export interface SavedDocument {
   mobileVerifiedParty1?: string;
   mobileVerifiedParty2?: string;
   businessLogoUrl?: string;
+  showPartiesBox?: boolean;
+  showExtraWitnessBlock?: boolean;
+  extraWitnessLabel?: string;
 }
 
 export interface UserAccount {
   phoneOrEmail: string;
   fullName: string;
   plan: 'free' | 'pro' | 'ultra';
+  planStartedAt?: string;
+  planDurationDays?: 30 | 90;
+  planExpiresAt?: string;
+  monthlyResumeCount?: number;
+  monthlyResumeMonth?: string;
+  unlockedResumeIds?: string[];
+  unlockedToolExports?: string[];
+  freeToolExportsUsed?: number;
+  clientProfiles?: ClientProfileRecord[];
   unlockedDocIds: string[];
   savedDocs: SavedDocument[];
 }
 
+export interface ManagedSubscriberRecord {
+  id: string;
+  phoneOrEmail: string;
+  fullName: string;
+  plan: 'free' | 'pro' | 'ultra';
+  planStartedAt: string;
+  planDurationDays: 30 | 90;
+  planExpiresAt: string;
+  totalSpentToman: number;
+}
+
+export interface SalesTransactionRecord {
+  id: string;
+  dateIso: string;
+  buyer: string;
+  itemTitle: string;
+  kind: 'single_doc' | 'single_resume' | 'single_tool' | 'pro' | 'ultra';
+  amountToman: number;
+  durationDays?: 30 | 90;
+}
+
 export interface CheckoutTarget {
-  type: 'single_doc' | 'pro' | 'ultra';
+  type: 'single_doc' | 'single_resume' | 'single_tool' | 'pro' | 'ultra';
   id: string;
   title: string;
   priceToman: number;
+  durationDays?: 30 | 90;
 }
 
 export interface RemoteSignPayload {
@@ -270,6 +422,12 @@ export interface PrintPortalDocumentState {
   mobileVerifiedParty2?: string;
   signaturesEnabled: boolean;
   letterheadStyle: LetterheadStyle;
+  smartHeaderPreset?: SmartHeaderPreset;
+  smartFramePreset?: SmartFramePreset;
+  watermarkConfig?: WatermarkConfig;
+  lineLayers?: LineLayer[];
+  extraSignatureBoxes?: ExtraSignatureBox[];
+  qrVerificationEnabled?: boolean;
   paperSize: PaperSize;
   orientation: PaperOrientation;
   customPaper: CustomPaperDimensions;
@@ -282,6 +440,9 @@ export interface PrintPortalDocumentState {
   customStampPos?: SheetPos;
   stampLayers?: StampLayer[];
   imageStamps?: ImageStampLayer[];
+  showPartiesBox?: boolean;
+  showExtraWitnessBlock?: boolean;
+  extraWitnessLabel?: string;
   copies: number;
 }
 
@@ -293,4 +454,5 @@ export type AppRoute =
   | { name: 'legal'; legalType: Exclude<LegalModalType, null> }
   | { name: 'sign'; trackingCode: string; payloadEncoded?: string }
   | { name: 'sign_return'; trackingCode: string; tokenEncoded?: string }
-  | { name: 'archive' };
+  | { name: 'archive' }
+  | { name: 'resume_builder' };

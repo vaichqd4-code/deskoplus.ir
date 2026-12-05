@@ -109,6 +109,15 @@ export const ArchivePage: React.FC = () => {
           </span>
         </div>
 
+        <div className="rounded-2xl bg-emerald-50/75 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 px-4 py-2.5 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+          <span>🛡️</span>
+          <span>
+            {isEn
+              ? 'Stored securely & instantaneously on your browser memory (IndexedDB) — zero server storage consumed.'
+              : 'ذخیره‌سازی امن و آنی روی حافظه مرورگر شما (بدون اشغال فضای سرور)'}
+          </span>
+        </div>
+
         {docs.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 sm:p-12 text-center space-y-4">
             <FolderOpen className="w-10 h-10 text-slate-400 mx-auto" />

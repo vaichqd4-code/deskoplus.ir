@@ -21,6 +21,7 @@ export const ScaledPaperFrame: React.FC<ScaledPaperFrameProps> = ({
 }) => {
   const outerContainerRef = useRef<HTMLDivElement | null>(null);
   const innerMeasureRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
 
   const { widthPx, heightPx } = getLogicalPaperSizePx(paperSize, orientation, customPaper);
 
@@ -33,10 +34,11 @@ export const ScaledPaperFrame: React.FC<ScaledPaperFrameProps> = ({
     if (outer) {
       const availW = Math.max(220, outer.clientWidth);
       const nextScale = Math.min(maxScale, availW / widthPx);
-      setFitScale(nextScale);
+      setFitScale((prev) => (Math.abs(nextScale - prev) > 0.004 ? nextScale : prev));
     }
     if (inner) {
-      setContentHeightPx(Math.max(heightPx, inner.scrollHeight));
+      const nextH = Math.max(heightPx, inner.scrollHeight);
+      setContentHeightPx((prev) => (Math.abs(nextH - prev) > 2 ? nextH : prev));
     }
   };
 
@@ -50,11 +52,17 @@ export const ScaledPaperFrame: React.FC<ScaledPaperFrameProps> = ({
     if (typeof ResizeObserver === 'undefined') return;
 
     const ro = new ResizeObserver(() => {
-      recomputeMeasurements();
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(() => {
+        recomputeMeasurements();
+      });
     });
     if (outer) ro.observe(outer);
     if (inner) ro.observe(inner);
-    return () => ro.disconnect();
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      ro.disconnect();
+    };
   }, [widthPx, heightPx, maxScale]);
 
   const effectiveScale = Math.max(0.25, fitScale * zoomMultiplier);
@@ -62,13 +70,13 @@ export const ScaledPaperFrame: React.FC<ScaledPaperFrameProps> = ({
   const scaledH = Math.round(Math.max(heightPx, contentHeightPx) * effectiveScale);
 
   return (
-    <div ref={outerContainerRef} className="w-full overflow-x-auto py-1">
+    <div ref={outerContainerRef} className="w-full overflow-hidden py-1">
       <div
         style={{
           width: `${scaledW}px`,
           height: `${scaledH}px`,
         }}
-        className="relative mx-auto overflow-hidden transition-[width,height] duration-150"
+        className="relative mx-auto overflow-hidden"
       >
         <div
           ref={innerMeasureRef}
@@ -88,3 +96,4 @@ export const ScaledPaperFrame: React.FC<ScaledPaperFrameProps> = ({
     </div>
   );
 };
+

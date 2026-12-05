@@ -1,7 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bookmark, Check, LogOut, Phone, X } from 'lucide-react';
-import { useSanadino } from '../context/SanadinoContext';
-import { normalizeDigits } from '../utils/numberToPersianWords';
+import {
+  Bookmark,
+  CalendarClock,
+  Check,
+  FileUser,
+  LogOut,
+  Phone,
+  Plus,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import { getRemainingPlanDays, useSanadino } from '../context/SanadinoContext';
+import { normalizeDigits, toPersianDigits } from '../utils/numberToPersianWords';
 import { BrandLogoSlot } from './BrandLogoSlot';
 import { CrownBadge } from './CrownBadge';
 
@@ -15,6 +26,8 @@ export const AuthOtpModal: React.FC = () => {
     logoutUser,
     loadArchivedDocument,
     navigateTo,
+    saveClientProfile,
+    deleteClientProfile,
     showToast,
   } = useSanadino();
 
@@ -26,16 +39,51 @@ export const AuthOtpModal: React.FC = () => {
   const [otpStatus, setOtpStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
+  // Client Profiles Vault inline form state
+  const [showAddClient, setShowAddClient] = useState(false);
+  const [clientName, setClientName] = useState('');
+  const [clientNationalId, setClientNationalId] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
+  const [clientAddress, setClientAddress] = useState('');
+
   useEffect(() => {
     if (!isAuthOpen) {
       setStep('contact');
       setContactError('');
       setDigits(['', '', '', '', '']);
       setOtpStatus('idle');
+      setShowAddClient(false);
     }
   }, [isAuthOpen]);
 
   if (!isAuthOpen) return null;
+
+  const remainingDays = getRemainingPlanDays(user);
+  const currentMonthKey = (() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  })();
+  const monthlyResumesUsed =
+    user?.monthlyResumeMonth === currentMonthKey ? user?.monthlyResumeCount ?? 0 : 0;
+
+  const handleAddClientProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clientName.trim()) {
+      showToast(isEn ? 'Enter client full name.' : 'نام کامل مشتری یا طرف قرارداد را وارد کنید.');
+      return;
+    }
+    saveClientProfile({
+      name: clientName.trim(),
+      nationalOrCompanyId: clientNationalId.trim(),
+      phone: clientPhone.trim(),
+      address: clientAddress.trim(),
+    });
+    setClientName('');
+    setClientNationalId('');
+    setClientPhone('');
+    setClientAddress('');
+    setShowAddClient(false);
+  };
 
   const handleContactSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,8 +174,8 @@ export const AuthOtpModal: React.FC = () => {
       aria-modal="true"
       aria-label={isEn ? 'DeskoPlus Account & Sign In' : 'حساب کاربری دسکو پلاس'}
     >
-      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#131B2E] border border-slate-200 dark:border-[#1E3A6E] shadow-2xl overflow-hidden">
-        <div className="bg-[#0F1E3D] text-white px-5 py-4 flex items-center justify-between">
+      <div className="w-full max-w-md max-h-[90vh] flex flex-col rounded-3xl bg-white dark:bg-[#131B2E] border border-slate-200 dark:border-[#1E3A6E] shadow-2xl overflow-hidden">
+        <div className="bg-[#0F1E3D] text-white px-5 py-4 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <BrandLogoSlot size="sm" />
             <h3 className="text-base font-extrabold">
@@ -150,19 +198,182 @@ export const AuthOtpModal: React.FC = () => {
           </button>
         </div>
 
-        <div className="p-5 sm:p-6">
+        <div className="p-5 sm:p-6 overflow-y-auto">
           {user ? (
             <div className="space-y-4">
-              <div className="rounded-2xl bg-slate-50 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-bold text-slate-900 dark:text-white">
-                    {user.fullName}
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                    {user.phoneOrEmail}
-                  </p>
+              <div className="rounded-2xl bg-slate-50 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">
+                      {user.fullName}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                      {user.phoneOrEmail}
+                    </p>
+                  </div>
+                  <CrownBadge plan={user.plan} size="sm" variant="pill" />
                 </div>
-                <CrownBadge plan={user.plan} size="sm" variant="pill" />
+
+                {/* Subscription Remaining Days & Resume Quota */}
+                <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-slate-200 dark:border-slate-800 text-[11px]">
+                  <div className="p-2 rounded-xl bg-white dark:bg-[#131B2E] border border-slate-200/80 dark:border-slate-800">
+                    <div className="flex items-center gap-1 text-slate-500">
+                      <CalendarClock className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Plan Validity' : 'اعتبار اشتراک'}</span>
+                    </div>
+                    <p className="font-extrabold text-slate-900 dark:text-white mt-0.5 tabular-nums">
+                      {user.plan === 'free'
+                        ? isEn
+                          ? 'Free Plan'
+                          : 'سطح رایگان'
+                        : isEn
+                          ? `${remainingDays} days left`
+                          : `${toPersianDigits(remainingDays)} روز باقی‌مانده`}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthOpen(false);
+                      navigateTo({ name: 'resume_builder' });
+                    }}
+                    className="p-2 rounded-xl bg-white dark:bg-[#131B2E] border border-slate-200/80 dark:border-slate-800 text-start hover:border-[#0F1E3D] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-1 text-slate-500">
+                      <FileUser className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Resume Quota' : 'سهمیه رزومه'}</span>
+                    </div>
+                    <p className="font-extrabold text-slate-900 dark:text-white mt-0.5 tabular-nums">
+                      {user.plan === 'ultra'
+                        ? isEn
+                          ? 'Unlimited · VIP'
+                          : 'نامحدود · VIP'
+                        : user.plan === 'pro'
+                          ? isEn
+                            ? `${Math.max(0, 3 - monthlyResumesUsed)} / 3 left`
+                            : `${toPersianDigits(Math.max(0, 3 - monthlyResumesUsed))} از ۳ ماهانه`
+                          : isEn
+                            ? 'Open Builder'
+                            : 'ورود به رزومه‌ساز'}
+                    </p>
+                  </button>
+                </div>
+
+                {user.plan !== 'ultra' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthOpen(false);
+                      navigateTo({ name: 'home' }, 'pricing');
+                    }}
+                    className="w-full py-2 rounded-xl bg-[#0F1E3D]/10 dark:bg-blue-950/40 text-[#0F1E3D] dark:text-blue-200 text-xs font-bold hover:bg-[#0F1E3D]/15 cursor-pointer"
+                  >
+                    {isEn ? 'Upgrade / Extend Subscription' : 'ارتقا یا تمدید اشتراک'}
+                  </button>
+                )}
+              </div>
+
+              {/* Client Profiles Vault CRUD */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-[#0F1E3D] dark:text-blue-300" />
+                    <span>
+                      {isEn
+                        ? `Client Vault (${user.clientProfiles?.length ?? 0})`
+                        : `بانک مشتریان من (${toPersianDigits(user.clientProfiles?.length ?? 0)})`}
+                    </span>
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddClient((v) => !v)}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0F1E3D] dark:text-blue-300 hover:underline cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Add Client' : 'افزودن مشتری'}</span>
+                  </button>
+                </div>
+
+                {showAddClient && (
+                  <form
+                    onSubmit={handleAddClientProfile}
+                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-700 space-y-2"
+                  >
+                    <input
+                      type="text"
+                      value={clientName}
+                      onChange={(e) => setClientName(e.target.value)}
+                      placeholder={isEn ? 'Full Name / Company' : 'نام کامل یا شرکت'}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] text-xs"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={clientNationalId}
+                        onChange={(e) => setClientNationalId(e.target.value)}
+                        placeholder={isEn ? 'National / Reg ID' : 'کد ملی / شناسه'}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] text-xs"
+                      />
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={clientPhone}
+                        onChange={(e) => setClientPhone(e.target.value)}
+                        placeholder={isEn ? 'Phone' : 'شماره تماس'}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] text-xs"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={clientAddress}
+                      onChange={(e) => setClientAddress(e.target.value)}
+                      placeholder={isEn ? 'Address (optional)' : 'نشانی (اختیاری)'}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] text-xs"
+                    />
+                    <button
+                      type="submit"
+                      className="w-full py-1.5 rounded-lg bg-[#0F1E3D] text-white text-xs font-bold cursor-pointer"
+                    >
+                      {isEn ? 'Save Client Profile' : 'ذخیره در بانک مشتریان'}
+                    </button>
+                  </form>
+                )}
+
+                {(user.clientProfiles?.length ?? 0) === 0 ? (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {isEn
+                      ? 'Save repeat clients here to autofill Party 2 details in one click.'
+                      : 'اطلاعات مشتریان همیشگی را اینجا ذخیره کنید تا در استودیو قرارداد با یک کلیک درج شود.'}
+                  </p>
+                ) : (
+                  <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                    {(user.clientProfiles ?? []).map((client) => (
+                      <div
+                        key={client.id}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0D1322] text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 dark:text-white truncate">
+                            {client.name}
+                          </p>
+                          <p className="text-[10.5px] text-slate-500 tabular-nums truncate">
+                            {[client.nationalOrCompanyId, client.phone].filter(Boolean).join(' · ')}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => deleteClientProfile(client.id)}
+                          aria-label="Delete client"
+                          className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -194,7 +405,7 @@ export const AuthOtpModal: React.FC = () => {
                       : 'هنوز سندی در بایگانی ذخیره نکرده‌اید. پس از تنظیم سند می‌توانید آن را ذخیره کنید.'}
                   </p>
                 ) : (
-                  <div className="space-y-2 max-h-48 overflow-y-auto">
+                  <div className="space-y-2 max-h-40 overflow-y-auto">
                     {user.savedDocs.map((doc) => (
                       <div
                         key={doc.id}

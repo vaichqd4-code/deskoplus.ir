@@ -12,7 +12,7 @@ export const Footer: React.FC = () => {
   return (
     <footer className="no-print mt-10 border-t border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#131A29]/85 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+        <div className="space-y-6 md:space-y-0 md:grid md:grid-cols-12 md:gap-8 items-start">
           {/* Brand Info */}
           <div className="md:col-span-5 space-y-3">
             <div className="flex items-center gap-2.5">
@@ -29,44 +29,46 @@ export const Footer: React.FC = () => {
                 ? 'DeskoPlus is an intelligent workspace for drafting legal contracts, business agreements, invoices, and office forms with instant Word (.docx), PDF, and direct print exports.'
                 : 'سامانه هوشمند دسکو پلاس برای تنظیم فوری قراردادهای حقوقی، ملکی، کسب‌وکار، فاکتور و ابزارک‌های کاربردی اداری و مالی با خروجی استاندارد آماده امضا و چاپ.'}
             </p>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-xs text-slate-600 dark:text-slate-300">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-x-4 sm:gap-y-2 pt-1 text-xs text-slate-600 dark:text-slate-300">
               <span className="font-bold text-slate-800 dark:text-slate-200">
                 {isEn ? 'Manager & Support: Younes Hayati' : 'مدیر و پشتیبانی دسکو پلاس: یونس حیاتی'}
               </span>
-              <a
-                href={`tel:${(settings.supportPhone || '09193872172').replace(/[^\d+]/g, '')}`}
-                className="inline-flex items-center gap-1.5 font-semibold text-[#0F1E3D] dark:text-blue-200 hover:underline tabular-nums"
-              >
-                <PhoneCall className="w-3.5 h-3.5" />
-                <span dir="ltr">{settings.supportPhone || '09193872172'}</span>
-              </a>
-              <a
-                href={
-                  (settings.supportTelegram || '@youneshayati').startsWith('http')
-                    ? settings.supportTelegram
-                    : `https://t.me/${(settings.supportTelegram || '@youneshayati').replace(/^@/, '')}`
-                }
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 font-semibold text-sky-600 dark:text-sky-300 hover:underline"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span dir="ltr">
-                  {(settings.supportTelegram || '@youneshayati').startsWith('http')
-                    ? `@${(settings.supportTelegram || '').split('/').filter(Boolean).pop()}`
-                    : settings.supportTelegram || '@youneshayati'}
-                </span>
-              </a>
+              <div className="flex flex-wrap items-center gap-4">
+                <a
+                  href={`tel:${(settings.supportPhone || '09193872172').replace(/[^\d+]/g, '')}`}
+                  className="inline-flex items-center gap-1.5 font-semibold text-[#0F1E3D] dark:text-blue-200 hover:underline tabular-nums"
+                >
+                  <PhoneCall className="w-3.5 h-3.5" />
+                  <span dir="ltr">{settings.supportPhone || '09193872172'}</span>
+                </a>
+                <a
+                  href={
+                    (settings.supportTelegram || '@youneshayati').startsWith('http')
+                      ? settings.supportTelegram
+                      : `https://t.me/${(settings.supportTelegram || '@youneshayati').replace(/^@/, '')}`
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 font-semibold text-sky-600 dark:text-sky-300 hover:underline"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span dir="ltr">
+                    {(settings.supportTelegram || '@youneshayati').startsWith('http')
+                      ? `@${(settings.supportTelegram || '').split('/').filter(Boolean).pop()}`
+                      : settings.supportTelegram || '@youneshayati'}
+                  </span>
+                </a>
+              </div>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed max-w-md">
               {isEn
-                ? 'Legal Disclaimer: Templates follow standard civil/commercial practice. For complex disputes or high-value transactions, review by a licensed attorney is recommended.'
-                : 'سلب مسئولیت حقوقی: قالب‌های ارائه‌شده مطابق عرف حقوقی و قوانین جاری تنظیم شده‌اند؛ برای معاملات کلان و دعاوی خاص، بررسی نهایی توسط وکیل یا مشاور حقوقی توصیه می‌شود.'}
+                ? 'Legal & Regulatory Disclaimer: DeskoPlus is a private software platform for preparing standard contract drafts, invoices, and resumes—it is NOT an official notary office or judicial authority. For high-value transactions or legal disputes, review by a licensed attorney or official notary registration is required.'
+                : 'سلب مسئولیت حقوقی و شفافیت (اینماد): دسکو پلاس یک سامانه نرم‌افزاری بخش خصوصی جهت تسهیل تنظیم پیش‌نویس قراردادها، فاکتورها و رزومه است و دفترخانه اسناد رسمی یا مرجع قضایی محسوب نمی‌شود. برای معاملات رسمی یا دعاوی خاص، تایید وکیل دادگستری یا ثبت در دفتر اسناد رسمی ضروری است.'}
             </p>
           </div>
 
-          {/* Quick & Legal Links */}
-          <div className="md:col-span-4 grid grid-cols-2 gap-3 text-xs sm:text-sm">
+          {/* Quick & Legal Links (Stacked cleanly on mobile, 2 columns on sm+) */}
+          <div className="md:col-span-4 grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-3 text-xs sm:text-sm pt-2 md:pt-0 border-t border-slate-200/70 dark:border-slate-800/70 md:border-t-0">
             <div className="space-y-2.5">
               <h4 className="font-bold text-[#0F1E3D] dark:text-white">
                 {isEn ? 'Quick Links' : 'دسترسی سریع'}
@@ -107,6 +109,15 @@ export const Footer: React.FC = () => {
                   >
                     {isEn ? 'Pricing Plans' : 'تعرفه‌ها و اشتراک'}
                   </a>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo({ name: 'resume_builder' })}
+                    className="hover:text-[#0F1E3D] dark:hover:text-white cursor-pointer"
+                  >
+                    {isEn ? 'Pro Resume Builder' : 'رزومه‌ساز پیشرفته'}
+                  </button>
                 </li>
                 <li>
                   <button

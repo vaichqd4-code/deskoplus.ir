@@ -428,7 +428,8 @@
 }
 
 /* Dedicated Unscaled Print Portal Root */
-#print-portal-root {
+#print-portal-root,
+#resume-print-portal {
   display: none;
 }
 
@@ -437,12 +438,18 @@
     margin: 8mm;
   }
 
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   #app-shell,
   .no-print {
     display: none !important;
   }
 
-  #print-portal-root {
+  #print-portal-root,
+  #resume-print-portal {
     display: block !important;
     position: static !important;
     width: 100% !important;
@@ -467,3 +474,4 @@
     filter: grayscale(100%) contrast(106%) !important;
   }
 }
+

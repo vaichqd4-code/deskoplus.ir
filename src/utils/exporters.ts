@@ -1,13 +1,26 @@
 import { toPng } from 'html-to-image';
 import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
+import { generateQrPngDataUrl } from '../components/QrCodeSvg';
+import {
+  renderStampLayerToPngDataUrl,
+  renderVerificationSealToPngDataUrl,
+  rotateImageDataUrl,
+} from '../components/StampGraphic';
 import {
   CustomPaperDimensions,
+  ExtraSignatureBox,
   LanguageMode,
+  LineLayer,
   PaperOrientation,
   PaperSize,
+  SmartFramePreset,
+  SmartHeaderPreset,
+  StampInkColor,
+  StampLayer,
+  WatermarkConfig,
 } from '../types/sanadino';
-import { normalizeDigits } from './numberToPersianWords';
+import { normalizeDigits, toPersianDigits } from './numberToPersianWords';
 import { getEffectivePaperDimensionsMm, mmToTwips } from './paperSizes';
 
 export function sanitizeXmlText(input: string): string {
@@ -182,6 +195,8 @@ export async function downloadElementAsPdf(
   pdf.save(makeSafeAsciiFilename(filename, '.pdf'));
 }
 
+export type DocxImageRole = 'logo' | 'party1Sig' | 'party2Sig' | 'stamp' | 'gallery' | 'qr';
+
 export interface ValidatedPngImage {
   bytes: Uint8Array;
   widthPx: number;
@@ -189,6 +204,7 @@ export interface ValidatedPngImage {
   label: string;
   targetWidthEmu: number;
   targetHeightEmu: number;
+  role?: DocxImageRole;
   posXPercent?: number;
   posYPercent?: number;
 }
@@ -199,6 +215,7 @@ export interface DocxGalleryImageInput {
   widthPx?: number;
   x?: number;
   y?: number;
+  rotation?: number;
 }
 
 export interface ContractDocxParams {
@@ -226,10 +243,24 @@ export interface ContractDocxParams {
   party1SigUrl?: string;
   party2SigUrl?: string;
   galleryImages?: DocxGalleryImageInput[];
+  stampLayers?: StampLayer[];
+  customStampText?: string;
+  customStampColor?: StampInkColor;
+  customStampPos?: { x: number; y: number };
+  stampPos?: { x: number; y: number };
   validatedImages?: ValidatedPngImage[];
   stampLabels?: string[];
   showStampBadge?: boolean;
   signaturesEnabled?: boolean;
+  showPartiesBox?: boolean;
+  showExtraWitnessBlock?: boolean;
+  extraWitnessLabel?: string;
+  smartHeaderPreset?: SmartHeaderPreset;
+  smartFramePreset?: SmartFramePreset;
+  watermarkConfig?: WatermarkConfig;
+  lineLayers?: LineLayer[];
+  extraSignatureBoxes?: ExtraSignatureBox[];
+  qrVerificationEnabled?: boolean;
 }
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -269,6 +300,7 @@ export async function normalizeUrlToVerifiedPng(
   src: string,
   label: string,
   desiredWidthMm: number,
+  role: DocxImageRole = 'gallery',
   pos?: { x?: number; y?: number }
 ): Promise<ValidatedPngImage | null> {
   if (!src || typeof src !== 'string') return null;
@@ -312,13 +344,14 @@ export async function normalizeUrlToVerifiedPng(
       const parsed = parseVerifiedPngBytes(bytes);
       if (!parsed) return null;
       const emuPerMm = 36000;
-      const widthEmu = Math.round(Math.max(12, Math.min(90, desiredWidthMm)) * emuPerMm);
+      const widthEmu = Math.round(Math.max(10, Math.min(90, desiredWidthMm)) * emuPerMm);
       const heightEmu = Math.round((widthEmu * parsed.heightPx) / parsed.widthPx);
       return {
         bytes,
         widthPx: parsed.widthPx,
         heightPx: parsed.heightPx,
         label,
+        role,
         targetWidthEmu: widthEmu,
         targetHeightEmu: heightEmu,
         posXPercent: pos?.x,
@@ -335,18 +368,50 @@ export async function normalizeUrlToVerifiedPng(
   const parsed = parseVerifiedPngBytes(bytes);
   if (!parsed) return null;
   const emuPerMm = 36000;
-  const widthEmu = Math.round(Math.max(12, Math.min(90, desiredWidthMm)) * emuPerMm);
+  const widthEmu = Math.round(Math.max(10, Math.min(90, desiredWidthMm)) * emuPerMm);
   const heightEmu = Math.round((widthEmu * parsed.heightPx) / parsed.widthPx);
   return {
     bytes,
     widthPx: parsed.widthPx,
     heightPx: parsed.heightPx,
     label,
+    role,
     targetWidthEmu: widthEmu,
     targetHeightEmu: heightEmu,
     posXPercent: pos?.x,
     posYPercent: pos?.y,
   };
+}
+
+/**
+ * Splits mixed Persian/Arabic and Latin/ASCII runs so Microsoft Word renders Latin IDs
+ * (such as DSK-1405-12345 or deskoplus.ir) strictly LTR without reversing characters inside RTL lines.
+ */
+export function splitBidiChunks(
+  text: string,
+  paragraphIsRtl: boolean
+): Array<{ text: string; emitRtl: boolean }> {
+  if (!text) return [];
+  if (!paragraphIsRtl) return [{ text, emitRtl: false }];
+
+  const result: Array<{ text: string; emitRtl: boolean }> = [];
+  const ltrTokenPattern = /([A-Za-z0-9]+(?:[._:/@-][A-Za-z0-9]+)*)/g;
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = ltrTokenPattern.exec(text)) !== null) {
+    if (match.index > lastIdx) {
+      result.push({ text: text.slice(lastIdx, match.index), emitRtl: true });
+    }
+    result.push({ text: match[0], emitRtl: false });
+    lastIdx = match.index + match[0].length;
+  }
+
+  if (lastIdx < text.length) {
+    result.push({ text: text.slice(lastIdx), emitRtl: true });
+  }
+
+  return result;
 }
 
 function buildContentTypesXml(hasPngImages: boolean): string {
@@ -369,7 +434,7 @@ function buildContentTypesXml(hasPngImages: boolean): string {
 const ROOT_RELS_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>
   <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>
 </Relationships>`;
 
@@ -460,7 +525,7 @@ function buildStylesXml(isRtl: boolean): string {
     <w:pPrDefault>
       <w:pPr>
         ${rtlBlock}
-        <w:spacing w:after="120" w:line="320" w:lineRule="auto"/>
+        <w:spacing w:after="120" w:line="360" w:lineRule="auto"/>
       </w:pPr>
     </w:pPrDefault>
   </w:docDefaults>
@@ -470,12 +535,14 @@ function buildStylesXml(isRtl: boolean): string {
     <w:pPr>
       ${rtlBlock}
       <w:jc w:val="${isRtl ? 'right' : 'left'}"/>
+      <w:spacing w:after="120" w:line="360" w:lineRule="auto"/>
     </w:pPr>
     <w:rPr>
       <w:rFonts w:ascii="${primaryFont}" w:hAnsi="${primaryFont}" w:cs="Tahoma"/>
       <w:color w:val="0F172A"/>
       <w:sz w:val="22"/>
       <w:szCs w:val="22"/>
+      <w:lang${langTag}/>
       ${runRtl}
     </w:rPr>
   </w:style>
@@ -484,11 +551,13 @@ function buildStylesXml(isRtl: boolean): string {
     <w:basedOn w:val="Normal"/>
     <w:pPr>
       ${rtlBlock}
+      <w:spacing w:after="120" w:line="360" w:lineRule="auto"/>
     </w:pPr>
     <w:rPr>
-      <w:rFonts w:ascii="Vazirmatn" w:hAnsi="Vazirmatn" w:cs="Tahoma"/>
+      <w:rFonts w:ascii="Tahoma" w:hAnsi="Tahoma" w:cs="Tahoma"/>
       <w:sz w:val="22"/>
       <w:szCs w:val="22"/>
+      <w:lang${langTag}/>
       ${runRtl}
     </w:rPr>
   </w:style>
@@ -509,6 +578,17 @@ interface XmlParaOpts {
   styleId?: string;
 }
 
+function buildInlineDrawingRunXml(
+  docPrId: number,
+  relId: string,
+  img: ValidatedPngImage
+): string {
+  const safeName = escapeXml(img.label || `InlineImage ${docPrId}`);
+  const cx = Math.max(140000, img.targetWidthEmu);
+  const cy = Math.max(100000, img.targetHeightEmu);
+  return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${docPrId}" name="${safeName}" descr="${safeName}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${docPrId}" name="image${docPrId}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${relId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+}
+
 function buildFloatingDrawingRunXml(
   docPrId: number,
   relId: string,
@@ -526,13 +606,20 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
   const isRtl = (params.lang ?? 'fa') === 'fa';
   const defaultAlign: 'right' | 'left' = isRtl ? 'right' : 'left';
   const fontName = isRtl ? 'Tahoma' : 'Calibri';
+  const langTag = isRtl ? ' w:val="en-US" w:bidi="fa-IR"' : ' w:val="en-US"';
 
   const makeRunXml = (text: string, opts?: XmlRunOpts): string => {
     const sz = opts?.size ?? 22;
     const color = opts?.color ?? '0F172A';
     const boldXml = opts?.bold ? '<w:b/><w:bCs/>' : '';
-    const rtlXml = isRtl ? '<w:rtl/>' : '';
-    return `<w:r><w:rPr><w:rFonts w:ascii="${fontName}" w:hAnsi="${fontName}" w:cs="Tahoma"/>${boldXml}<w:color w:val="${color}"/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>${rtlXml}</w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
+    const chunks = splitBidiChunks(text, isRtl);
+
+    return chunks
+      .map((chunk) => {
+        const rtlXml = chunk.emitRtl ? '<w:rtl/>' : '';
+        return `<w:r><w:rPr><w:rFonts w:ascii="${fontName}" w:hAnsi="${fontName}" w:cs="Tahoma"/>${boldXml}<w:color w:val="${color}"/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/><w:lang${langTag}/>${rtlXml}</w:rPr><w:t xml:space="preserve">${escapeXml(chunk.text)}</w:t></w:r>`;
+      })
+      .join('');
   };
 
   const makeParagraphXml = (runs: string[], opts?: XmlParaOpts): string => {
@@ -540,11 +627,8 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
     const bidi = isRtl ? '<w:bidi/>' : '';
     const beforeAttr = opts?.before !== undefined ? ` w:before="${opts.before}"` : '';
     const afterAttr = opts?.after !== undefined ? ` w:after="${opts.after}"` : '';
-    const lineAttr = opts?.line !== undefined ? ` w:line="${opts.line}" w:lineRule="auto"` : '';
-    const spacing =
-      beforeAttr || afterAttr || lineAttr
-        ? `<w:spacing${beforeAttr}${afterAttr}${lineAttr}/>`
-        : '';
+    const lineAttr = ` w:line="${opts?.line ?? 360}" w:lineRule="auto"`;
+    const spacing = `<w:spacing${beforeAttr}${afterAttr}${lineAttr}/>`;
     const jc = `<w:jc w:val="${opts?.align ?? defaultAlign}"/>`;
     return `<w:p><w:pPr>${pStyle}${bidi}${spacing}${jc}</w:pPr>${runs.join('')}</w:p>`;
   };
@@ -555,33 +639,47 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
   const makeCellXml = (
     widthDxa: number,
     paragraphsXml: string[],
-    opts?: { fill?: string; borderColor?: string }
+    opts?: { fill?: string; borderColor?: string; gridSpan?: number; vAlign?: 'center' | 'top' }
   ): string => {
     const bColor = opts?.borderColor ?? 'CBD5E1';
     const cellBorders = `<w:tcBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="${bColor}"/><w:left w:val="single" w:sz="4" w:space="0" w:color="${bColor}"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="${bColor}"/><w:right w:val="single" w:sz="4" w:space="0" w:color="${bColor}"/></w:tcBorders>`;
+    const gridSpanXml = opts?.gridSpan && opts.gridSpan > 1 ? `<w:gridSpan w:val="${opts.gridSpan}"/>` : '';
+    const vAlignXml = `<w:vAlign w:val="${opts?.vAlign ?? 'center'}"/>`;
     const shd = opts?.fill
       ? `<w:shd w:val="clear" w:color="auto" w:fill="${opts.fill}"/>`
       : '';
-    return `<w:tc><w:tcPr><w:tcW w:w="${widthDxa}" w:type="dxa"/>${cellBorders}${shd}</w:tcPr>${paragraphsXml.join('')}</w:tc>`;
+    return `<w:tc><w:tcPr><w:tcW w:w="${widthDxa}" w:type="dxa"/>${gridSpanXml}${cellBorders}${shd}${vAlignXml}</w:tcPr>${paragraphsXml.join('')}</w:tc>`;
   };
 
   const makeTableXml = (
     totalWidthDxa: number,
     colWidths: number[],
     rowsCellsXml: string[][],
-    borderColor = 'CBD5E1'
+    borderColor = 'CBD5E1',
+    cellPad = { top: 140, bottom: 140, left: 180, right: 180 }
   ): string => {
     const bidiVisual = isRtl ? '<w:bidiVisual/>' : '';
-    const tblPr = `<w:tblPr>${bidiVisual}<w:tblW w:w="${totalWidthDxa}" w:type="dxa"/><w:jc w:val="center"/>${makeBordersXml(borderColor)}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="100" w:type="dxa"/><w:left w:w="140" w:type="dxa"/><w:bottom w:w="100" w:type="dxa"/><w:right w:w="140" w:type="dxa"/></w:tblCellMar></w:tblPr>`;
+    const tblPr = `<w:tblPr>${bidiVisual}<w:tblW w:w="${totalWidthDxa}" w:type="dxa"/><w:jc w:val="center"/>${makeBordersXml(borderColor)}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="${cellPad.top}" w:type="dxa"/><w:left w:w="${cellPad.left}" w:type="dxa"/><w:bottom w:w="${cellPad.bottom}" w:type="dxa"/><w:right w:w="${cellPad.right}" w:type="dxa"/></w:tblCellMar></w:tblPr>`;
     const tblGrid = `<w:tblGrid>${colWidths.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
     const rowsXml = rowsCellsXml.map((cells) => `<w:tr>${cells.join('')}</w:tr>`).join('');
     return `<w:tbl>${tblPr}${tblGrid}${rowsXml}</w:tbl>`;
   };
 
-  // Validate any synchronous PNG inputs passed directly
-  const verifiedMediaImages: Array<{ relId: string; docPrId: number; image: ValidatedPngImage }> =
-    [];
+  // Validate synchronous or browser-normalized PNG inputs & assign deterministic roles
+  interface MediaEntry {
+    relId: string;
+    docPrId: number;
+    image: ValidatedPngImage;
+  }
+  const verifiedMediaImages: MediaEntry[] = [];
   const rawInputImages: ValidatedPngImage[] = [];
+
+  const safeLogoUrl =
+    params.logoUrl &&
+    !params.logoUrl.includes('photo_2026-12-02') &&
+    !params.logoUrl.includes('/assets/aistudio/')
+      ? params.logoUrl
+      : undefined;
 
   if (Array.isArray(params.validatedImages)) {
     for (const vImg of params.validatedImages) {
@@ -590,16 +688,46 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
       }
     }
   } else {
-    // Synchronous fallback check for Node/test callers passing verified PNG data URLs
-    const candidateSources: Array<{ src?: string; label: string; widthMm: number; x?: number }> = [
-      { src: params.logoUrl, label: 'Business Logo', widthMm: 22, x: isRtl ? 6 : 82 },
+    const candidateSources: Array<{
+      src?: string;
+      label: string;
+      widthMm: number;
+      role: DocxImageRole;
+      x?: number;
+      y?: number;
+    }> = [
+      {
+        src: safeLogoUrl,
+        label: 'Business Logo',
+        widthMm: 15,
+        role: 'logo',
+      },
+      ...(params.signaturesEnabled
+        ? [
+            {
+              src: params.party1SigUrl,
+              label: `Signature ${params.partyOneRole}`,
+              widthMm: 36,
+              role: 'party1Sig' as DocxImageRole,
+            },
+            {
+              src: params.party2SigUrl,
+              label: `Signature ${params.partyTwoRole}`,
+              widthMm: 36,
+              role: 'party2Sig' as DocxImageRole,
+            },
+          ]
+        : []),
       ...(params.galleryImages || []).map((g, idx) => ({
         src: g.dataUrl,
         label: g.label || `Gallery Seal ${idx + 1}`,
         widthMm: Math.max(18, Math.min(55, (g.widthPx || 110) * 0.26)),
+        role: 'gallery' as DocxImageRole,
         x: g.x,
+        y: g.y,
       })),
     ];
+
     for (const item of candidateSources) {
       if (!item.src) continue;
       const bytes = decodeBase64PngDataUrl(item.src);
@@ -614,9 +742,11 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
         widthPx: parsed.widthPx,
         heightPx: parsed.heightPx,
         label: item.label,
+        role: item.role,
         targetWidthEmu: wEmu,
         targetHeightEmu: hEmu,
         posXPercent: item.x,
+        posYPercent: item.y,
       });
     }
   }
@@ -628,6 +758,14 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
       image: img,
     });
   });
+
+  const inlineLogo = verifiedMediaImages.find((m) => m.image.role === 'logo');
+  const inlineSig1 = verifiedMediaImages.find((m) => m.image.role === 'party1Sig');
+  const inlineSig2 = verifiedMediaImages.find((m) => m.image.role === 'party2Sig');
+  const inlineQr = verifiedMediaImages.find((m) => m.image.role === 'qr');
+  const floatingLayers = verifiedMediaImages.filter(
+    (m) => m.image.role === 'stamp' || m.image.role === 'gallery' || !m.image.role
+  );
 
   // Paper geometry & exact grid widths
   const paperSize = params.paperSize ?? 'A4';
@@ -655,23 +793,60 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
 
   const colHalfA = Math.floor(contentWidthDxa / 2);
   const colHalfB = contentWidthDxa - colHalfA;
-  const metaLeftW = Math.round(contentWidthDxa * 0.68);
+  const metaLeftW = Math.round(contentWidthDxa * 0.64);
   const metaRightW = contentWidthDxa - metaLeftW;
 
   const bodyBlocks: string[] = [];
 
-  // Optional independent movable/resizable logo or gallery images anchored cleanly inside native XML paragraphs
-  if (verifiedMediaImages.length > 0) {
-    const drawingRuns = verifiedMediaImages.map((entry, idx) => {
-      const pctX = entry.image.posXPercent ?? (idx === 0 ? (isRtl ? 5 : 78) : 35 + idx * 14);
-      const rawOffset = Math.round((Math.min(82, Math.max(4, pctX)) / 100) * contentWidthEmu);
-      const safeX = Math.max(0, Math.min(contentWidthEmu - entry.image.targetWidthEmu, rawOffset));
-      return buildFloatingDrawingRunXml(entry.docPrId, entry.relId, entry.image, safeX, idx * 90000);
-    });
-    bodyBlocks.push(makeParagraphXml(drawingRuns, { after: 60 }));
+  // 0. Smart Top Header Callout (Legal Scales / Corporate / Freelance)
+  if (params.smartHeaderPreset && params.smartHeaderPreset !== 'none') {
+    const headerTitle =
+      params.smartHeaderPreset === 'legal_scales'
+        ? isRtl
+          ? 'بسمه تعالی · سند و قرارداد تنظیمی معتبر'
+          : 'In the Name of God · Formal Legal Contract'
+        : params.smartHeaderPreset === 'corporate'
+          ? isRtl
+            ? 'سند رسمی شرکتی و بازرگانی'
+            : 'CORPORATE & COMMERCIAL RECORD'
+          : isRtl
+            ? 'توافق‌نامه فریلنسری و خدمات آنلاین'
+            : 'FREELANCE & FINANCIAL AGREEMENT';
+    const headerFill =
+      params.smartHeaderPreset === 'corporate'
+        ? '0F1E3D'
+        : params.smartHeaderPreset === 'freelance_finance'
+          ? 'ECFDF5'
+          : 'F8FAFC';
+    const headerTextColor = params.smartHeaderPreset === 'corporate' ? 'FFFFFF' : '0F1E3D';
+    const headerBorder =
+      params.smartHeaderPreset === 'freelance_finance' ? '6EE7B7' : '0F1E3D';
+    bodyBlocks.push(
+      makeTableXml(
+        contentWidthDxa,
+        [contentWidthDxa],
+        [
+          [
+            makeCellXml(
+              contentWidthDxa,
+              [
+                makeParagraphXml(
+                  [makeRunXml(headerTitle, { bold: true, size: 20, color: headerTextColor })],
+                  { align: 'center', before: 20, after: 20 }
+                ),
+              ],
+              { fill: headerFill, borderColor: headerBorder, vAlign: 'center' }
+            ),
+          ],
+        ],
+        headerBorder,
+        { top: 90, bottom: 90, left: 140, right: 140 }
+      )
+    );
+    bodyBlocks.push(makeParagraphXml([makeRunXml('', { size: 12 })], { after: 60 }));
   }
 
-  // 1. Header Metadata Table
+  // 1. Header Metadata & Brand Table (Clean non-overlapping layout; inline Logo sits cleanly inside Brand cell)
   const metaParagraphs: string[] = [
     makeParagraphXml(
       [
@@ -708,28 +883,44 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
           }),
           makeRunXml(params.tags.join(' · '), { size: 18, color: '475569' }),
         ],
-        { after: 40 }
+        { after: 20 }
       )
     );
   }
 
   const brandAlign: 'left' | 'right' = isRtl ? 'left' : 'right';
-  const brandParagraphs: string[] = [
+  const brandParagraphs: string[] = [];
+
+  if (inlineLogo) {
+    brandParagraphs.push(
+      makeParagraphXml(
+        [buildInlineDrawingRunXml(inlineLogo.docPrId, inlineLogo.relId, inlineLogo.image)],
+        { align: brandAlign, after: 40 }
+      )
+    );
+  }
+
+  brandParagraphs.push(
     makeParagraphXml(
       [
-        makeRunXml(isRtl ? 'دسکو پلاس | DeskoPlus' : 'DeskoPlus Smart Studio', {
-          bold: true,
-          size: 20,
-          color: '0F1E3D',
-        }),
+        makeRunXml(
+          isRtl
+            ? 'سند رسمی تنظیم شده در'
+            : 'Official document prepared on',
+          {
+            bold: true,
+            size: 18,
+            color: '0F1E3D',
+          }
+        ),
       ],
-      { align: brandAlign, after: 40 }
+      { align: brandAlign, after: 30 }
     ),
     makeParagraphXml(
-      [makeRunXml('deskoplus.ir', { size: 17, color: '475569' })],
-      { align: brandAlign, after: 20 }
-    ),
-  ];
+      [makeRunXml('deskoplus.ir', { bold: true, size: 18, color: '475569' })],
+      { align: brandAlign, after: 0 }
+    )
+  );
 
   bodyBlocks.push(
     makeTableXml(
@@ -737,121 +928,105 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
       [metaLeftW, metaRightW],
       [
         [
-          makeCellXml(metaLeftW, metaParagraphs, { fill: 'F8FAFC', borderColor: 'E2E8F0' }),
-          makeCellXml(metaRightW, brandParagraphs, { fill: 'F8FAFC', borderColor: 'E2E8F0' }),
+          makeCellXml(metaLeftW, metaParagraphs, { fill: 'F8FAFC', borderColor: 'CBD5E1', vAlign: 'center' }),
+          makeCellXml(metaRightW, brandParagraphs, { fill: 'F8FAFC', borderColor: 'CBD5E1', vAlign: 'center' }),
         ],
       ],
-      'E2E8F0'
+      'CBD5E1',
+      { top: 140, bottom: 140, left: 180, right: 180 }
     )
   );
 
-  // 2. Editable Document Title Heading
+  // 2. Editable Document Title Heading (16pt)
   bodyBlocks.push(
     makeParagraphXml(
       [makeRunXml(params.title, { bold: true, size: 32, color: '0F1E3D' })],
-      { align: 'center', before: 240, after: 200 }
+      { align: 'center', before: 260, after: 200 }
     )
   );
 
-  // 3. Editable Two-Column Parties Identification Table
-  const buildPartyCell = (
-    widthDxa: number,
-    heading: string,
-    role: string,
-    name: string,
-    idValue: string
-  ): string =>
-    makeCellXml(
-      widthDxa,
-      [
-        makeParagraphXml(
-          [makeRunXml(`${heading} (${role})`, { bold: true, size: 20, color: '0F1E3D' })],
-          { before: 60, after: 60 }
-        ),
-        makeParagraphXml(
-          [makeRunXml(name, { bold: true, size: 21, color: '0F172A' })],
-          { after: 40 }
-        ),
-        makeParagraphXml(
-          [
-            makeRunXml(
-              isRtl ? `کد ملی / شناسه: ${idValue}` : `National / Reg. ID: ${idValue}`,
-              { size: 19, color: '475569' }
-            ),
-          ],
-          { after: 60 }
-        ),
-      ],
-      { fill: 'F8FAFC', borderColor: 'CBD5E1' }
-    );
-
-  bodyBlocks.push(
-    makeTableXml(
-      contentWidthDxa,
-      [colHalfA, colHalfB],
-      [
+  // 3. Optional Editable Two-Column Parties Identification Table
+  if (params.showPartiesBox !== false) {
+    const buildPartyCell = (
+      widthDxa: number,
+      heading: string,
+      role: string,
+      name: string,
+      idValue: string
+    ): string =>
+      makeCellXml(
+        widthDxa,
         [
-          buildPartyCell(
-            colHalfA,
-            isRtl ? 'طرف اول' : 'First Party',
-            params.partyOneRole,
-            params.partyOneName,
-            params.partyOneId
+          makeParagraphXml(
+            [makeRunXml(`${heading} (${role})`, { bold: true, size: 20, color: '0F1E3D' })],
+            { before: 40, after: 60 }
           ),
-          buildPartyCell(
-            colHalfB,
-            isRtl ? 'طرف دوم' : 'Second Party',
-            params.partyTwoRole,
-            params.partyTwoName,
-            params.partyTwoId
+          makeParagraphXml(
+            [makeRunXml(name, { bold: true, size: 21, color: '0F172A' })],
+            { after: 40 }
+          ),
+          makeParagraphXml(
+            [
+              makeRunXml(
+                isRtl ? `کد ملی / شناسه: ${idValue}` : `National / Reg. ID: ${idValue}`,
+                { size: 19, color: '475569' }
+              ),
+            ],
+            { after: 20 }
           ),
         ],
-      ],
-      'CBD5E1'
-    )
-  );
+        { fill: 'F8FAFC', borderColor: 'CBD5E1', vAlign: 'top' }
+      );
 
-  // 4. Contract Clauses Heading & Numbered Editable Paragraphs
+    bodyBlocks.push(
+      makeTableXml(
+        contentWidthDxa,
+        [colHalfA, colHalfB],
+        [
+          [
+            buildPartyCell(
+              colHalfA,
+              isRtl ? 'طرف اول' : 'First Party',
+              params.partyOneRole,
+              params.partyOneName,
+              params.partyOneId
+            ),
+            buildPartyCell(
+              colHalfB,
+              isRtl ? 'طرف دوم' : 'Second Party',
+              params.partyTwoRole,
+              params.partyTwoName,
+              params.partyTwoId
+            ),
+          ],
+        ],
+        'CBD5E1',
+        { top: 140, bottom: 140, left: 180, right: 180 }
+      )
+    );
+  }
+
+  // 4. Contract Clauses Heading (12pt) & Numbered Editable Paragraphs (11pt, 1.5 line height)
   bodyBlocks.push(
     makeParagraphXml(
       [
         makeRunXml(isRtl ? 'مفاد و شروط توافق‌نامه:' : 'Terms, Articles & Covenants:', {
           bold: true,
-          size: 23,
+          size: 24,
           color: '0F1E3D',
         }),
       ],
-      { before: 220, after: 120 }
+      { before: 240, after: 120 }
     )
   );
 
   for (let i = 0; i < params.clauses.length; i += 1) {
+    const numPrefix = isRtl ? `${toPersianDigits(i + 1)}. ` : `${i + 1}. `;
     bodyBlocks.push(
-      makeParagraphXml([makeRunXml(`${i + 1}. ${params.clauses[i]}`, { size: 22 })], {
-        after: 140,
-        line: 340,
+      makeParagraphXml([makeRunXml(`${numPrefix}${params.clauses[i]}`, { size: 22 })], {
+        after: 150,
+        line: 360,
       })
-    );
-  }
-
-  // Optional Electronic Stamp Badges Line
-  if (Array.isArray(params.stampLabels) && params.stampLabels.length > 0) {
-    bodyBlocks.push(
-      makeParagraphXml(
-        [
-          makeRunXml(isRtl ? 'برچسب‌ها و مهرهای درج‌شده: ' : 'Applied Seals & Stamps: ', {
-            bold: true,
-            size: 19,
-            color: '0F1E3D',
-          }),
-          makeRunXml(params.stampLabels.map((s) => `[${s}]`).join('  '), {
-            bold: true,
-            size: 19,
-            color: '1E3A8A',
-          }),
-        ],
-        { before: 140, after: 100 }
-      )
     );
   }
 
@@ -859,18 +1034,10 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
   if (params.mobileVerifiedParty1 || params.mobileVerifiedParty2) {
     const mobileParts: string[] = [];
     if (params.mobileVerifiedParty1) {
-      mobileParts.push(
-        isRtl
-          ? `${params.partyOneRole}: ${params.mobileVerifiedParty1}`
-          : `${params.partyOneRole}: ${params.mobileVerifiedParty1}`
-      );
+      mobileParts.push(`${params.partyOneRole}: ${params.mobileVerifiedParty1}`);
     }
     if (params.mobileVerifiedParty2) {
-      mobileParts.push(
-        isRtl
-          ? `${params.partyTwoRole}: ${params.mobileVerifiedParty2}`
-          : `${params.partyTwoRole}: ${params.mobileVerifiedParty2}`
-      );
+      mobileParts.push(`${params.partyTwoRole}: ${params.mobileVerifiedParty2}`);
     }
     bodyBlocks.push(
       makeParagraphXml(
@@ -882,18 +1049,35 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
             { bold: true, size: 18, color: '047857' }
           ),
         ],
-        { before: 100, after: 120 }
+        { before: 120, after: 120 }
       )
     );
   }
 
-  // 5. Editable 2-Column Signature & Fingerprint Table (Always cleanly rendered with customizable labels)
+  // 5. Independent Movable Floating Stamps & Custom Gallery Seals (Anchored cleanly before Signatures table)
+  if (floatingLayers.length > 0) {
+    const drawingRuns = floatingLayers.map((entry, idx) => {
+      const pctX = entry.image.posXPercent ?? 18 + (idx % 3) * 28;
+      const rawOffset = Math.round((Math.min(82, Math.max(4, pctX)) / 100) * contentWidthEmu);
+      const safeX = Math.max(0, Math.min(contentWidthEmu - entry.image.targetWidthEmu, rawOffset));
+      return buildFloatingDrawingRunXml(
+        entry.docPrId,
+        entry.relId,
+        entry.image,
+        safeX,
+        (idx % 2) * 140000
+      );
+    });
+    bodyBlocks.push(makeParagraphXml(drawingRuns, { after: 60 }));
+  }
+
+  // 6. Editable 2-Column Signature & Fingerprint Table (with Inline PNG Drawn Signatures inside each cell!)
   bodyBlocks.push(
     makeParagraphXml(
       [
         makeRunXml(
           isRtl ? 'محل امضا، مهر و اثر انگشت طرفین:' : 'Signatures, Seal & Fingerprint:',
-          { bold: true, size: 22, color: '0F1E3D' }
+          { bold: true, size: 24, color: '0F1E3D' }
         ),
       ],
       { before: 220, after: 120 }
@@ -905,7 +1089,7 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
     customLabel: string,
     role: string,
     name: string,
-    hasDigitalSig: boolean,
+    sigMedia: MediaEntry | undefined,
     withBadge: boolean
   ): string => {
     const cellTitle =
@@ -914,28 +1098,43 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
     const cellParagraphs: string[] = [
       makeParagraphXml(
         [makeRunXml(cellTitle, { bold: true, size: 19, color: '0F1E3D' })],
-        { align: 'center', before: 100, after: 80 }
-      ),
-      makeParagraphXml(
-        [
-          makeRunXml(
-            hasDigitalSig
-              ? isRtl
-                ? '✓ امضای دیجیتال ترسیمی ثبت شده است'
-                : '✓ Digital Drawn Signature Attached'
-              : isRtl
-                ? 'محل امضا و اثر انگشت (کتبی / رسمی)'
-                : 'Written Signature & Fingerprint Space',
-            {
-              bold: hasDigitalSig,
-              size: 18,
-              color: hasDigitalSig ? '047857' : '64748B',
-            }
-          ),
-        ],
-        { align: 'center', before: 140, after: 160 }
+        { align: 'center', before: 80, after: 80 }
       ),
     ];
+
+    if (sigMedia) {
+      cellParagraphs.push(
+        makeParagraphXml(
+          [buildInlineDrawingRunXml(sigMedia.docPrId, sigMedia.relId, sigMedia.image)],
+          { align: 'center', before: 40, after: 60 }
+        )
+      );
+      cellParagraphs.push(
+        makeParagraphXml(
+          [
+            makeRunXml(
+              isRtl ? '✓ امضای دیجیتال تاییدشده' : '✓ Digital Signature Verified',
+              { bold: true, size: 17, color: '047857' }
+            ),
+          ],
+          { align: 'center', after: 60 }
+        )
+      );
+    } else {
+      cellParagraphs.push(
+        makeParagraphXml(
+          [
+            makeRunXml(
+              isRtl
+                ? 'محل امضا و اثر انگشت (کتبی / رسمی)'
+                : 'Written Signature & Fingerprint Space',
+              { size: 18, color: '64748B' }
+            ),
+          ],
+          { align: 'center', before: 240, after: 260 }
+        )
+      );
+    }
 
     if (withBadge) {
       cellParagraphs.push(
@@ -943,46 +1142,162 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
           [
             makeRunXml(
               isRtl
-                ? `[گواهی تنظیم دیجیتال دسکو پلاس · ${params.trackingCode}]`
-                : `[DESKOPLUS DOCUMENT RECORD · ${params.trackingCode}]`,
+                ? `تاییدیه الکترونیک سند · ${params.trackingCode}`
+                : `VERIFIED ELECTRONIC RECORD · ${params.trackingCode}`,
               { bold: true, size: 17, color: '1D4ED8' }
             ),
           ],
-          { align: 'center', after: 80 }
+          { align: 'center', after: 60 }
         )
       );
     }
 
-    return makeCellXml(widthDxa, cellParagraphs, { borderColor: 'CBD5E1' });
+    return makeCellXml(widthDxa, cellParagraphs, { borderColor: 'CBD5E1', vAlign: 'center' });
   };
 
-  bodyBlocks.push(
-    makeTableXml(
-      contentWidthDxa,
-      [colHalfA, colHalfB],
-      [
+  const sigRows: string[][] = [
+    [
+      buildSigCell(
+        colHalfA,
+        params.party1SigLabel || '',
+        params.partyOneRole,
+        params.partyOneName,
+        inlineSig1,
+        Boolean(params.showStampBadge)
+      ),
+      buildSigCell(
+        colHalfB,
+        params.party2SigLabel || '',
+        params.partyTwoRole,
+        params.partyTwoName,
+        inlineSig2,
+        false
+      ),
+    ],
+  ];
+
+  if (params.showExtraWitnessBlock) {
+    const witnessHeading =
+      params.extraWitnessLabel?.trim() ||
+      (isRtl
+        ? 'محل امضا، مهر و اثر انگشت شهود / ضامن معامله:'
+        : 'Witness / Guarantor Signature, Seal & Fingerprint:');
+    sigRows.push([
+      makeCellXml(
+        contentWidthDxa,
         [
-          buildSigCell(
-            colHalfA,
-            params.party1SigLabel || '',
-            params.partyOneRole,
-            params.partyOneName,
-            Boolean(params.signaturesEnabled && params.party1SigUrl),
-            Boolean(params.showStampBadge)
+          makeParagraphXml(
+            [makeRunXml(witnessHeading, { bold: true, size: 19, color: '0F1E3D' })],
+            { align: 'center', before: 80, after: 140 }
           ),
-          buildSigCell(
-            colHalfB,
-            params.party2SigLabel || '',
-            params.partyTwoRole,
-            params.partyTwoName,
-            Boolean(params.signaturesEnabled && params.party2SigUrl),
-            false
+          makeParagraphXml(
+            [
+              makeRunXml(
+                isRtl
+                  ? 'نام و نام خانوادگی شاهد / ضامن: .................................   کد ملی: .....................   امضا و اثر انگشت:'
+                  : 'Witness / Guarantor Name: ...............................   National ID: .................   Signature:',
+                { size: 18, color: '64748B' }
+              ),
+            ],
+            { align: 'center', before: 60, after: 140 }
           ),
         ],
-      ],
-      'CBD5E1'
-    )
+        { gridSpan: 2, borderColor: 'CBD5E1', fill: 'F8FAFC', vAlign: 'center' }
+      ),
+    ]);
+  }
+
+  if (Array.isArray(params.extraSignatureBoxes) && params.extraSignatureBoxes.length > 0) {
+    for (let i = 0; i < params.extraSignatureBoxes.length; i += 2) {
+      const leftBox = params.extraSignatureBoxes[i];
+      const rightBox = params.extraSignatureBoxes[i + 1];
+      if (rightBox) {
+        sigRows.push([
+          buildSigCell(colHalfA, leftBox.label, '', leftBox.sublabel || '', undefined, false),
+          buildSigCell(colHalfB, rightBox.label, '', rightBox.sublabel || '', undefined, false),
+        ]);
+      } else {
+        sigRows.push([
+          makeCellXml(
+            contentWidthDxa,
+            [
+              makeParagraphXml(
+                [makeRunXml(leftBox.label, { bold: true, size: 19, color: '0F1E3D' })],
+                { align: 'center', before: 80, after: 100 }
+              ),
+              makeParagraphXml(
+                [
+                  makeRunXml(
+                    leftBox.sublabel ||
+                      (isRtl ? 'محل امضا، مهر و اثر انگشت' : 'Signature, Seal & Fingerprint Space'),
+                    { size: 18, color: '64748B' }
+                  ),
+                ],
+                { align: 'center', before: 60, after: 120 }
+              ),
+            ],
+            { gridSpan: 2, borderColor: 'CBD5E1', fill: 'F8FAFC', vAlign: 'center' }
+          ),
+        ]);
+      }
+    }
+  }
+
+  bodyBlocks.push(
+    makeTableXml(contentWidthDxa, [colHalfA, colHalfB], sigRows, 'CBD5E1', {
+      top: 140,
+      bottom: 140,
+      left: 180,
+      right: 180,
+    })
   );
+
+  // Native Word Horizontal Line Dividers from user's LineLayers
+  if (Array.isArray(params.lineLayers) && params.lineLayers.length > 0) {
+    for (const line of params.lineLayers) {
+      const borderStyle = line.style === 'dashed' ? 'dashed' : 'single';
+      const borderColor = (line.color || '#0F1E3D').replace('#', '').slice(0, 6) || '0F1E3D';
+      const borderSz = Math.max(4, Math.min(24, (line.thicknessPx || 2) * 4));
+      bodyBlocks.push(
+        `<w:p><w:pPr>${isRtl ? '<w:bidi/>' : ''}<w:pBdr><w:bottom w:val="${borderStyle}" w:sz="${borderSz}" w:space="1" w:color="${borderColor}"/></w:pBdr><w:spacing w:before="60" w:after="100"/></w:pPr>${makeRunXml('', { size: 10 })}</w:p>`
+      );
+    }
+  }
+
+  // Optional QR Verification PNG + URL block
+  if (inlineQr || params.qrVerificationEnabled) {
+    const qrRuns: string[] = [];
+    if (inlineQr) {
+      qrRuns.push(buildInlineDrawingRunXml(inlineQr.docPrId, inlineQr.relId, inlineQr.image));
+      qrRuns.push(makeRunXml('   ', { size: 16 }));
+    }
+    qrRuns.push(
+      makeRunXml(
+        isRtl
+          ? `استعلام آنلاین اصالت سند: https://deskoplus.ir/#verify/${params.trackingCode}`
+          : `Online Verification: https://deskoplus.ir/#verify/${params.trackingCode}`,
+        { bold: true, size: 17, color: '0F1E3D' }
+      )
+    );
+    bodyBlocks.push(makeParagraphXml(qrRuns, { before: 120, after: 80 }));
+  }
+
+  // Custom Watermark notice when configured
+  if (params.watermarkConfig?.enabled && params.watermarkConfig.text.trim()) {
+    bodyBlocks.push(
+      makeParagraphXml(
+        [
+          makeRunXml(
+            isRtl
+              ? `واترمارک سند (${params.watermarkConfig.mode}): ${params.watermarkConfig.text}`
+              : `Document Watermark (${params.watermarkConfig.mode}): ${params.watermarkConfig.text}`,
+            { size: 16, color: '64748B' }
+          ),
+        ],
+        { before: 40, after: 40 }
+      )
+    );
+  }
 
   // Mandatory trailing paragraph after </w:tbl> before <w:sectPr>
   const footerNote = isRtl
@@ -991,14 +1306,21 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
 
   bodyBlocks.push(
     makeParagraphXml([makeRunXml(footerNote, { size: 16, color: '64748B' })], {
-      before: 140,
+      before: 160,
       after: 0,
     })
   );
 
   const orientAttr = isLandscape ? ' w:orient="landscape"' : '';
   const sectBidi = isRtl ? '<w:bidi/>' : '';
-  const sectPrXml = `<w:sectPr><w:pgSz w:w="${pageWidthTwips}" w:h="${pageHeightTwips}"${orientAttr}/><w:pgMar w:top="${marginTopBottom}" w:right="${marginSide}" w:bottom="${marginTopBottom}" w:left="${marginSide}" w:header="720" w:footer="720" w:gutter="0"/>${sectBidi}</w:sectPr>`;
+  let pgBordersXml = '';
+  if (params.smartFramePreset && params.smartFramePreset !== 'none') {
+    const borderVal = params.smartFramePreset === 'classic_double' ? 'double' : 'single';
+    const borderColor = params.smartFramePreset === 'luxury_gold' ? 'B45309' : '0F1E3D';
+    const borderSz = params.smartFramePreset === 'luxury_gold' ? '12' : '8';
+    pgBordersXml = `<w:pgBorders w:offsetFrom="page"><w:top w:val="${borderVal}" w:sz="${borderSz}" w:space="24" w:color="${borderColor}"/><w:left w:val="${borderVal}" w:sz="${borderSz}" w:space="24" w:color="${borderColor}"/><w:bottom w:val="${borderVal}" w:sz="${borderSz}" w:space="24" w:color="${borderColor}"/><w:right w:val="${borderVal}" w:sz="${borderSz}" w:space="24" w:color="${borderColor}"/></w:pgBorders>`;
+  }
+  const sectPrXml = `<w:sectPr><w:pgSz w:w="${pageWidthTwips}" w:h="${pageHeightTwips}"${orientAttr}/><w:pgMar w:top="${marginTopBottom}" w:right="${marginSide}" w:bottom="${marginTopBottom}" w:left="${marginSide}" w:header="720" w:footer="720" w:gutter="0"/>${pgBordersXml}${sectBidi}</w:sectPr>`;
 
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
@@ -1036,37 +1358,27 @@ export function buildContractDocxArchive(params: ContractDocxParams): JSZip {
 }
 
 export async function downloadContractAsDocx(params: ContractDocxParams): Promise<void> {
-  // Normalize logo, custom gallery image seals, and optional drawn signatures through <canvas> -> verified PNG bytes
+  const lang = params.lang ?? 'fa';
   const normalizedImages: ValidatedPngImage[] = [];
 
-  if (params.logoUrl) {
-    const logoPng = await normalizeUrlToVerifiedPng(params.logoUrl, 'Business Logo', 20, {
-      x: (params.lang ?? 'fa') === 'fa' ? 6 : 78,
-    });
+  // 1. User-Uploaded Business Logo Only (never embed DeskoPlus platform logo)
+  const hasCustomLogo =
+    params.logoUrl &&
+    !params.logoUrl.includes('photo_2026-12-02') &&
+    !params.logoUrl.includes('/assets/aistudio/');
+  if (hasCustomLogo) {
+    const logoPng = await normalizeUrlToVerifiedPng(params.logoUrl!, 'Business Logo', 16, 'logo');
     if (logoPng) normalizedImages.push(logoPng);
   }
 
-  if (Array.isArray(params.galleryImages)) {
-    for (let i = 0; i < params.galleryImages.length; i += 1) {
-      const g = params.galleryImages[i];
-      const desiredMm = Math.max(18, Math.min(55, (g.widthPx || 110) * 0.25));
-      const gPng = await normalizeUrlToVerifiedPng(
-        g.dataUrl,
-        g.label || `Gallery Seal ${i + 1}`,
-        desiredMm,
-        { x: g.x, y: g.y }
-      );
-      if (gPng) normalizedImages.push(gPng);
-    }
-  }
-
+  // 2. Party 1 & Party 2 Drawn Signatures (inline inside Signature Table cells)
   if (params.signaturesEnabled) {
     if (params.party1SigUrl) {
       const s1Png = await normalizeUrlToVerifiedPng(
         params.party1SigUrl,
         `Signature ${params.partyOneRole}`,
-        34,
-        { x: 64 }
+        36,
+        'party1Sig'
       );
       if (s1Png) normalizedImages.push(s1Png);
     }
@@ -1074,10 +1386,95 @@ export async function downloadContractAsDocx(params: ContractDocxParams): Promis
       const s2Png = await normalizeUrlToVerifiedPng(
         params.party2SigUrl,
         `Signature ${params.partyTwoRole}`,
-        34,
-        { x: 14 }
+        36,
+        'party2Sig'
       );
       if (s2Png) normalizedImages.push(s2Png);
+    }
+  }
+
+  // 3. Graphic SVG Stamps Rasterized at 2x DPI (preserving rotation degrees!) -> Movable floating anchors
+  if (Array.isArray(params.stampLayers)) {
+    for (const layer of params.stampLayers) {
+      const stampPngUrl = renderStampLayerToPngDataUrl(layer, lang);
+      if (!stampPngUrl) continue;
+      const desiredMm = Math.round(32 * (layer.scale ?? 1));
+      const sPng = await normalizeUrlToVerifiedPng(
+        stampPngUrl,
+        layer.label || 'Stamp Layer',
+        desiredMm,
+        'stamp',
+        { x: layer.x, y: layer.y }
+      );
+      if (sPng) normalizedImages.push(sPng);
+    }
+  }
+
+  if (params.customStampText?.trim()) {
+    const customLayerPng = renderStampLayerToPngDataUrl(
+      {
+        label: params.customStampText.trim(),
+        inkColor: params.customStampColor || 'navy',
+        shape: 'rect',
+        stampKind: 'text',
+        rotation: -6,
+      },
+      lang
+    );
+    if (customLayerPng) {
+      const cPng = await normalizeUrlToVerifiedPng(
+        customLayerPng,
+        params.customStampText.trim(),
+        34,
+        'stamp',
+        { x: params.customStampPos?.x ?? 42, y: params.customStampPos?.y ?? 74 }
+      );
+      if (cPng) normalizedImages.push(cPng);
+    }
+  }
+
+  if (params.showStampBadge) {
+    const sealUrl = renderVerificationSealToPngDataUrl(params.trackingCode, lang, -6);
+    if (sealUrl) {
+      const vPng = await normalizeUrlToVerifiedPng(
+        sealUrl,
+        'DeskoPlus Verification Seal',
+        26,
+        'stamp',
+        { x: params.stampPos?.x ?? (lang === 'en' ? 78 : 12), y: params.stampPos?.y ?? 80 }
+      );
+      if (vPng) normalizedImages.push(vPng);
+    }
+  }
+
+  // 4. Custom Gallery Seals (rotated & resized) -> Movable floating anchors
+  if (Array.isArray(params.galleryImages)) {
+    for (let i = 0; i < params.galleryImages.length; i += 1) {
+      const g = params.galleryImages[i];
+      const rotatedSrc = g.rotation ? await rotateImageDataUrl(g.dataUrl, g.rotation) : g.dataUrl;
+      const desiredMm = Math.max(18, Math.min(55, (g.widthPx || 110) * 0.25));
+      const gPng = await normalizeUrlToVerifiedPng(
+        rotatedSrc,
+        g.label || `Gallery Seal ${i + 1}`,
+        desiredMm,
+        'gallery',
+        { x: g.x, y: g.y }
+      );
+      if (gPng) normalizedImages.push(gPng);
+    }
+  }
+
+  // 5. Ultra QR Verification PNG
+  if (params.qrVerificationEnabled) {
+    try {
+      const qrDataUrl = await generateQrPngDataUrl(
+        `https://deskoplus.ir/#verify/${params.trackingCode}`,
+        160
+      );
+      const qrPng = await normalizeUrlToVerifiedPng(qrDataUrl, 'QR Verification', 18, 'qr');
+      if (qrPng) normalizedImages.push(qrPng);
+    } catch {
+      // ignore QR PNG generation failure in headless environments
     }
   }
 

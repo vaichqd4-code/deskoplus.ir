@@ -39,6 +39,23 @@ export const CheckoutModal: React.FC = () => {
     : checkoutTarget.priceToman;
 
   const proPlan = plans.find((p) => p.id === 'pro') ?? plans[0];
+  const ultraPlan = plans.find((p) => p.id === 'ultra') ?? plans[1] ?? proPlan;
+  const activeDuration: 30 | 90 = checkoutTarget.durationDays ?? 90;
+
+  const switchPlanDuration = (days: 30 | 90) => {
+    if (checkoutTarget.type !== 'pro' && checkoutTarget.type !== 'ultra') return;
+    const basePlan = checkoutTarget.type === 'ultra' ? ultraPlan : proPlan;
+    const adjustedPrice =
+      days === 30 ? Math.round(basePlan.priceToman * 0.45 / 1000) * 1000 : basePlan.priceToman;
+    setCheckoutTarget({
+      ...checkoutTarget,
+      durationDays: days,
+      priceToman: adjustedPrice,
+      title: isEn
+        ? `${checkoutTarget.type === 'ultra' ? 'Ultra' : 'Pro'} ${days === 30 ? '1-Month' : '3-Month'} Pass`
+        : `اشتراک ${days === 30 ? 'یک‌ماهه (۳۰ روزه)' : 'سه‌ماهه (۹۰ روزه)'} ${checkoutTarget.type === 'ultra' ? 'اولترا' : 'پرو'}`,
+    });
+  };
 
   const handleApplyCoupon = () => {
     const code = couponInput.trim().toUpperCase();
@@ -108,39 +125,107 @@ export const CheckoutModal: React.FC = () => {
         </div>
 
         <div className="p-5 sm:p-6 space-y-4">
-          {/* Smart Pro Upgrade Upsell when unlocking a single document */}
-          {checkoutTarget.type === 'single_doc' && proPlan && (
-            <div className="rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/50 dark:to-indigo-950/50 border border-blue-200 dark:border-blue-800 p-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0F1E3D] dark:text-blue-200">
-                  <Sparkles className="w-4 h-4 text-blue-600 dark:text-sky-300" />
-                  <span>
-                    {isEn ? 'Smart Upgrade: Pro 3-Month Pass' : 'پیشنهاد هوشمند: اشتراک ۳ ماهه پرو'}
+          {/* Smart Pro/Ultra Upgrade Upsell when unlocking a single document, resume, or tool */}
+          {(checkoutTarget.type === 'single_doc' ||
+            checkoutTarget.type === 'single_resume' ||
+            checkoutTarget.type === 'single_tool') &&
+            proPlan && (
+              <div className="rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/50 dark:to-indigo-950/50 border border-blue-200 dark:border-blue-800 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0F1E3D] dark:text-blue-200">
+                    <Sparkles className="w-4 h-4 text-blue-600 dark:text-sky-300" />
+                    <span>
+                      {checkoutTarget.type === 'single_resume'
+                        ? isEn
+                          ? 'Best Value: Ultra Unlimited Resumes + AI'
+                          : 'پیشنهاد ویژه: اشتراک اولترا (رزومه نامحدود + AI)'
+                        : isEn
+                          ? 'Smart Upgrade: Pro 3-Month Pass'
+                          : 'پیشنهاد هوشمند: اشتراک ۳ ماهه پرو'}
+                    </span>
                   </span>
-                </span>
-                <span className="text-[11px] font-bold text-blue-700 dark:text-sky-300 tabular-nums">
-                  {formatNumberWithCommas(proPlan.priceToman, !isEn)} {isEn ? 'T' : 'تومان'}
-                </span>
+                  <span className="text-[11px] font-bold text-blue-700 dark:text-sky-300 tabular-nums">
+                    {formatNumberWithCommas(
+                      checkoutTarget.type === 'single_resume'
+                        ? ultraPlan.priceToman
+                        : proPlan.priceToman,
+                      !isEn
+                    )}{' '}
+                    {isEn ? 'T' : 'تومان'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                  {checkoutTarget.type === 'single_resume'
+                    ? isEn
+                      ? 'Ultra unlocks unlimited branding-free resumes, all 8 VIP colorful templates, and AI Resume Polisher for 90 days.'
+                      : 'با پلن اولترا رزومه نامحدود و کاملاً بدون نام دسکو پلاس + ۸ قالب VIP و بهینه‌سازی هوش مصنوعی را تا ۳ ماه دارید.'
+                    : isEn
+                      ? 'Unlock ALL 29 contracts and unlimited invoices/receipts for 3 months instead of paying once.'
+                      : 'با اشتراک پرو به جای پرداخت تکی، تمام قراردادها و خروجی فاکتور و رسید را تا ۳ ماه نامحدود و بدون واترمارک دریافت کنید.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    checkoutTarget.type === 'single_resume'
+                      ? setCheckoutTarget({
+                          type: 'ultra',
+                          id: 'ultra',
+                          durationDays: 90,
+                          title: isEn
+                            ? 'Ultra 3-Month Unlimited Pass'
+                            : 'اشتراک ۳ ماهه اولترا (۹۰ روزه)',
+                          priceToman: ultraPlan.priceToman,
+                        })
+                      : setCheckoutTarget({
+                          type: 'pro',
+                          id: 'pro',
+                          durationDays: 90,
+                          title: isEn
+                            ? 'Pro 3-Month Unlimited Pass'
+                            : 'اشتراک ۳ ماهه پرو (۹۰ روزه)',
+                          priceToman: proPlan.priceToman,
+                        })
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-[#0F1E3D] text-white text-[11px] font-bold cursor-pointer"
+                >
+                  {checkoutTarget.type === 'single_resume'
+                    ? isEn
+                      ? 'Switch to Ultra Unlimited'
+                      : 'تبدیل سفارش به اشتراک اولترا'
+                    : isEn
+                      ? 'Switch to Pro Unlimited'
+                      : 'تبدیل سفارش به اشتراک پرو'}
+                </button>
               </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                {isEn
-                  ? 'Unlock ALL 14+ contracts unlimited for 3 months instead of paying per document.'
-                  : 'با اشتراک پرو به جای پرداخت تکی، تمام قراردادها را تا ۳ ماه نامحدود و بدون واترمارک دریافت کنید.'}
-              </p>
-              <button
-                type="button"
-                onClick={() =>
-                  setCheckoutTarget({
-                    type: 'pro',
-                    id: 'pro',
-                    title: isEn ? 'Pro 3-Month Unlimited Pass' : 'اشتراک ۳ ماهه پرو (نامحدود)',
-                    priceToman: proPlan.priceToman,
-                  })
-                }
-                className="px-3 py-1.5 rounded-lg bg-[#0F1E3D] text-white text-[11px] font-bold cursor-pointer"
-              >
-                {isEn ? 'Switch to Pro Unlimited' : 'تبدیل سفارش به اشتراک پرو'}
-              </button>
+            )}
+
+          {(checkoutTarget.type === 'pro' || checkoutTarget.type === 'ultra') && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl bg-slate-100/80 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800 p-2">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-200 px-2">
+                {isEn ? 'Billing Duration:' : 'مدت اعتبار اشتراک:'}
+              </span>
+              <div className="flex gap-1.5">
+                {([30, 90] as const).map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => switchPlanDuration(days)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                      activeDuration === days
+                        ? 'bg-[#0F1E3D] text-white'
+                        : 'bg-white dark:bg-[#131B2E] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {days === 30
+                      ? isEn
+                        ? '30 Days'
+                        : '۳۰ روزه'
+                      : isEn
+                        ? '90 Days (Best)'
+                        : '۹۰ روزه (به‌صرفه)'}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

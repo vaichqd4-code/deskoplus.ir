@@ -1,8 +1,8 @@
 import { ContractTemplate } from '../types/sanadino';
 
 /**
- * Additional 16 specialized templates expanding DeskoPlus V5 library to 27 total templates
- * across Real Estate, Vehicles, Tech/Freelance, Business/HR, Financial & Official categories.
+ * Specialized templates expanding DeskoPlus library to 29 templates
+ * across Legal/Real Estate, Freelance/Online Business, Business/HR, and Official/Admin.
  */
 export const EXTRA_TEMPLATES_V5: ContractTemplate[] = [
   {
@@ -197,7 +197,7 @@ export const EXTRA_TEMPLATES_V5: ContractTemplate[] = [
   },
   {
     id: 'seo-marketing-contract',
-    category: 'business',
+    category: 'freelance',
     tier: 'pro',
     previewStyle: 'modern',
     title: 'قرارداد سئو و بازاریابی دیجیتال',
@@ -224,7 +224,7 @@ export const EXTRA_TEMPLATES_V5: ContractTemplate[] = [
   },
   {
     id: 'mobile-app-dev-contract',
-    category: 'business',
+    category: 'freelance',
     tier: 'ultra',
     previewStyle: 'bilingual',
     title: 'قرارداد توسعه اپلیکیشن و نرم‌افزار',
@@ -250,7 +250,7 @@ export const EXTRA_TEMPLATES_V5: ContractTemplate[] = [
   },
   {
     id: 'content-production-contract',
-    category: 'business',
+    category: 'freelance',
     tier: 'free',
     previewStyle: 'minimal',
     title: 'قرارداد تولید محتوا و ادمین شبکه‌های اجتماعی',
@@ -271,6 +271,34 @@ export const EXTRA_TEMPLATES_V5: ContractTemplate[] = [
     clauses: [
       'ماده ۱ (تعهدات تولید محتوا): مجری متعهد به ارائه {{contentDeliverables}} با حفظ هویت بصری برند کارفرما است.',
       'ماده ۲ (حق‌الزحمه و کپی‌رایت): مبلغ ماهانه {{contentMonthlyFee}} تومان ({{contentMonthlyFeeWords}}) در سررسید ماهانه پرداخت شده و مالکیت کلیه فایل‌ها متعلق به کارفرما است.',
+    ],
+  },
+  {
+    id: 'freelance-proposal-invoice',
+    category: 'freelance',
+    tier: 'free',
+    isPopular: true,
+    previewStyle: 'modern',
+    title: 'پروپوزال و پیش‌فاکتور پروژه فریلنسری',
+    subtitle: 'تعریف دقیق فازهای طراحی سایت، هاست، دامنه، سئو و شرایط پیش‌پرداخت فریلنسرها',
+    partyOneRole: 'مجری / فریلنسر',
+    partyTwoRole: 'کارفرما / مشتری',
+    priceToman: 0,
+    isFree: true,
+    defaultTags: ['نسخه اصلی', 'تایید طرفین'],
+    fields: [
+      { key: 'party1Name', label: 'نام فریلنسر / استودیو', placeholder: 'استودیو طراحی آریا', defaultValue: 'استودیو طراحی و توسعه آریا' },
+      { key: 'party1Id', label: 'کد ملی / شماره تماس مجری', placeholder: '۰۹۱۲۳۴۵۶۷۸۹', defaultValue: '۰۹۱۲۳۴۵۶۷۸۹' },
+      { key: 'party2Name', label: 'نام کارفرما / برند', placeholder: 'فروشگاه مدرن کالا', defaultValue: 'فروشگاه آنلاین مدرن کالا' },
+      { key: 'party2Id', label: 'کد ملی / شناسه کارفرما', placeholder: '۰۰۴۵۶۷۱۲۳۴', defaultValue: '۰۰۴۵۶۷۱۲۳۴' },
+      { key: 'proposalItems', label: 'اقلام فنی (طراحی، هاست، دامنه، سئو)', placeholder: 'طراحی اختصاصی سایت + خرید هاست و دامنه + سئو...', defaultValue: '۱) طراحی رابط کاربری و پیاده‌سازی وب‌سایت فروشگاهی  ۲) ثبت دامنه و راه‌اندازی هاست  ۳) تنظیمات پایه سئو و اتصال درگاه پرداخت' },
+      { key: 'proposalTotal', label: 'مبلغ کل پیشنهادی (تومان)', placeholder: '48000000', type: 'number', isCurrency: true, defaultValue: '48000000' },
+      { key: 'validityDays', label: 'مدت اعتبار پروپوزال و زمان تحویل', placeholder: 'اعتبار ۷ روز / تحویل ۲۵ روز کاری', defaultValue: 'اعتبار پیش‌فاکتور ۷ روز کاری و زمان تحویل پروژه ۲۵ روز کاری پس از واریز پیش‌پرداخت' },
+    ],
+    clauses: [
+      'ماده ۱ (شرح اقلام فنی): خدمات پیشنهادی شامل {{proposalItems}} مطابق استانداردهای وب مدرن و نسخه موبایل است.',
+      'ماده ۲ (برآورد مالی و پیش‌پرداخت): مجموع هزینه پروژه مبلغ {{proposalTotal}} تومان ({{proposalTotalWords}}) است که ۵۰٪ هنگام تایید این پروپوزال و ۵۰٪ پس از تحویل نهایی تسویه می‌گردد.',
+      'ماده ۳ (اعتبار و تحویل): {{validityDays}} و مالکیت دامنه و هاست مستقیماً به نام کارفرما ثبت خواهد شد.',
     ],
   },
   {
@@ -445,6 +473,33 @@ export const EXTRA_TEMPLATES_V5: ContractTemplate[] = [
     clauses: [
       'ماده ۱ (امانت تجهیزات): اقلام شرح {{assetSerialSpec}} به صورت امانت کاری به {{party2Name}} تحویل داده شد.',
       'ماده ۲ (نگهداری و عودت): امین مسئول مراقبت کامل از اموال بوده و هنگام پایان همکاری یا درخواست کارفرما مکلف به استرداد سالم آن‌هاست.',
+    ],
+  },
+  {
+    id: 'guarantee-instrument-receipt',
+    category: 'admin',
+    tier: 'pro',
+    previewStyle: 'classic',
+    title: 'رسید تحویل چک و سفته تضمین قرارداد',
+    subtitle: 'ثبت شماره صیادی چک یا سفته تضمینی بابت حسن انجام کار، تخلیه ملک یا ضمانت شغلی',
+    partyOneRole: 'تحویل‌گیرنده (ذی‌نفع)',
+    partyTwoRole: 'تحویل‌دهنده (صادرکننده)',
+    priceToman: 29000,
+    isFree: false,
+    defaultTags: ['قرارداد رسمی', 'تایید طرفین'],
+    fields: [
+      { key: 'party1Name', label: 'نام تحویل‌گیرنده (ذی‌نفع)', placeholder: 'شرکت بازرگانی مهرگان', defaultValue: 'شرکت بازرگانی مهرگان' },
+      { key: 'party1Id', label: 'شناسه / کد ملی ذی‌نفع', placeholder: '۱۰۱۰۶۶۵۵۴۴۳', defaultValue: '۱۰۱۰۶۶۵۵۴۴۳' },
+      { key: 'party2Name', label: 'نام تحویل‌دهنده (صادرکننده)', placeholder: 'امیررضا سلیمانی', defaultValue: 'امیررضا سلیمانی' },
+      { key: 'party2Id', label: 'کد ملی تحویل‌دهنده', placeholder: '۰۰۴۹۸۷۶۵۴۳', defaultValue: '۰۰۴۹۸۷۶۵۴۳' },
+      { key: 'instrumentDetails', label: 'مشخصات چک صیادی یا سفته (شماره و بانک)', placeholder: 'چک صیادی ۱۶ رقمی / سفته خزانه‌داری...', defaultValue: 'یک فقره سفته خزانه‌داری کل کشور به شماره سریال ۴۵۸۹۱۰ بابت تضمین حسن انجام کار / تخلیه (غیرقابل واگذاری به غیر)' },
+      { key: 'guaranteeSum', label: 'مبلغ اسمی تضمین (تومان)', placeholder: '200000000', type: 'number', isCurrency: true, defaultValue: '200000000' },
+      { key: 'returnCondition', label: 'شرط و زمان استرداد مدرک تضمینی', placeholder: 'بلافاصله پس از پایان قرارداد و تسویه‌حساب...', defaultValue: 'حداکثر ظرف ۳ روز کاری پس از پایان قرارداد و تسویه‌حساب کامل بدون خسارت' },
+    ],
+    clauses: [
+      'ماده ۱ (مشخصات سند تضمینی): بدینوسیله گواهی می‌شود {{instrumentDetails}} به مبلغ اسمی {{guaranteeSum}} تومان ({{guaranteeSumWords}}) صرفاً جهت تضمین تعهدات قراردادی نزد {{party1Name}} به امانت سپرده شد.',
+      'ماده ۲ (ماهیت امانی و عدم انتقال): این مدرک صرفاً جنبه تضمینی داشته و تحویل‌گیرنده حق واگذاری آن به اشخاص ثالث را ندارد.',
+      'ماده ۳ (شرط استرداد): اصل چک یا سفته فوق {{returnCondition}} عیناً به تحویل‌دهنده مسترد خواهد شد.',
     ],
   },
 ];

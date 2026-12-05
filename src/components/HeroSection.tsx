@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Briefcase,
   Calculator,
   Compass,
   FileSignature,
@@ -30,10 +31,10 @@ const QUICK_FINDER_GROUPS: {
     items: [
       { kind: 'template', id: 'rent-residential', labelFa: 'اجاره‌نامه مسکونی', labelEn: 'Home Lease' },
       { kind: 'template', id: 'vehicle-sale', labelFa: 'مبایعه‌نامه خودرو', labelEn: 'Vehicle Sale' },
-      { kind: 'template', id: 'property-sale-formal', labelFa: 'مبایعه‌نامه ملک', labelEn: 'Property Sale' },
-      { kind: 'template', id: 'freelance-design', labelFa: 'قرارداد طراحی/فریلنس', labelEn: 'Freelance Service' },
-      { kind: 'template', id: 'promissory-receipt', labelFa: 'رسید سفته و تعهد', labelEn: 'Promissory Receipt' },
-      { kind: 'template', id: 'termination-settlement', labelFa: 'تسویه‌حساب کارگری', labelEn: 'HR Settlement' },
+      { kind: 'template', id: 'property-sale-deed', labelFa: 'مبایعه‌نامه ملک', labelEn: 'Property Sale' },
+      { kind: 'template', id: 'freelance-web-content', labelFa: 'قرارداد طراحی/فریلنس', labelEn: 'Freelance Service' },
+      { kind: 'template', id: 'promissory-undertaking', labelFa: 'رسید سفته و تعهد', labelEn: 'Promissory Receipt' },
+      { kind: 'template', id: 'employee-settlement-form', labelFa: 'تسویه‌حساب کارگری', labelEn: 'HR Settlement' },
     ],
   },
   {
@@ -139,15 +140,27 @@ export const HeroSection: React.FC = () => {
             </p>
 
             <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold leading-[1.32] text-slate-900 dark:text-white mb-4">
-              {isEn
-                ? 'Draft Contracts, Invoices & Official Forms with Zero Hassle'
-                : 'تنظیم استاندارد قرارداد، فاکتور و اسناد رسمی در چند دقیقه'}
+              {isEn ? (
+                <>
+                  Draft Contracts, Invoices & Official Forms{' '}
+                  <span className="bg-gradient-to-l from-[#0F1E3D] via-blue-600 to-indigo-600 dark:from-sky-300 dark:via-blue-400 dark:to-indigo-300 bg-clip-text text-transparent">
+                    with Zero Hassle
+                  </span>
+                </>
+              ) : (
+                <>
+                  تنظیم استاندارد قرارداد، فاکتور و{' '}
+                  <span className="bg-gradient-to-l from-[#0F1E3D] via-blue-700 to-indigo-700 dark:from-sky-300 dark:via-blue-300 dark:to-indigo-300 bg-clip-text text-transparent">
+                    اسناد رسمی در چند دقیقه
+                  </span>
+                </>
+              )}
             </h1>
 
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed mb-6 max-w-xl">
               {isEn
-                ? 'Customize 27+ legal, lease, and corporate templates on a live desk with direct sheet editing, 30+ draggable stamps, and authentic Word (.docx), PDF & printer exports.'
-                : 'بیش از ۲۷ قالب حقوقی، ملکی و اداری را روی میز کار واقعی مستقیماً ویرایش کنید، از ۳۰+ مهر آماده استفاده نمایید و خروجی واقعی Word لایه‌باز، PDF یا پرینت مستقیم بگیرید.'}
+                ? 'Customize 29 legal, freelance, and corporate templates on a live desk, issue itemized invoices, or build ATS-ready bilingual resumes with AI.'
+                : '۲۹ قالب حقوقی، ملکی و فریلنسری را روی میز کار واقعی ویرایش کنید، فاکتور و رسید رسمی صادر نمایید یا رزومه استاندارد ATS با هوش مصنوعی بسازید.'}
             </p>
 
             <div className="flex flex-wrap items-center gap-3 mb-6">
@@ -157,11 +170,20 @@ export const HeroSection: React.FC = () => {
                   e.preventDefault();
                   navigateTo({ name: 'home' }, 'studio');
                 }}
-                className="btn-navy-tactile text-white font-semibold text-sm sm:text-base px-6 py-3.5 rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0"
+                className="btn-navy-tactile text-white font-semibold text-sm sm:text-base px-5 sm:px-6 py-3.5 rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0"
               >
                 <FileSignature className="w-5 h-5" />
-                <span>{isEn ? 'Open Document Studio' : 'شروع تنظیم قرارداد و سند'}</span>
+                <span>{isEn ? 'Open Document Studio' : 'تنظیم قرارداد و سند'}</span>
               </a>
+
+              <button
+                type="button"
+                onClick={() => navigateTo({ name: 'resume_builder' })}
+                className="liquid-glass-card px-4 sm:px-5 py-3.5 rounded-xl text-sm sm:text-base font-semibold border border-indigo-200 dark:border-indigo-700/70 text-[#0F1E3D] dark:text-sky-200 hover:border-[#0F1E3D] dark:hover:border-sky-400 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Briefcase className="w-4 h-4 text-indigo-600 dark:text-sky-400" />
+                <span>{isEn ? 'Pro Resume Builder' : 'رزومه‌ساز پیشرفته'}</span>
+              </button>
 
               <a
                 href="#utilities"
@@ -169,10 +191,10 @@ export const HeroSection: React.FC = () => {
                   e.preventDefault();
                   navigateTo({ name: 'home' }, 'utilities');
                 }}
-                className="liquid-glass-card px-5 py-3.5 rounded-xl text-sm sm:text-base font-semibold border border-slate-200/90 dark:border-slate-700/80 text-[#0F1E3D] dark:text-slate-100 hover:border-[#0F1E3D] dark:hover:border-blue-400 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+                className="liquid-glass-card px-4 sm:px-5 py-3.5 rounded-xl text-sm font-semibold border border-slate-200/90 dark:border-slate-700/80 text-[#0F1E3D] dark:text-slate-100 hover:border-[#0F1E3D] dark:hover:border-blue-400 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
               >
                 <Calculator className="w-4 h-4 text-blue-600 dark:text-sky-400" />
-                <span>{isEn ? 'Free Utilities' : 'ابزارک‌های کاربردی رایگان'}</span>
+                <span>{isEn ? 'Free Utilities' : 'ابزارک‌های کاربردی'}</span>
               </a>
             </div>
 
@@ -269,22 +291,11 @@ export const HeroSection: React.FC = () => {
                   transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
                   transition: 'transform 0.22s ease-out',
                 }}
-                className="hero-3d-tilt-card hero-float-mobile relative rounded-3xl overflow-hidden border border-slate-200/90 dark:border-[#1E3A6E] bg-slate-900 shadow-2xl min-h-[310px] sm:min-h-[390px]"
+                className="hero-3d-tilt-card hero-float-mobile relative rounded-3xl overflow-hidden border border-slate-200/90 dark:border-[#1E3A6E] bg-slate-900 shadow-2xl min-h-[300px] sm:min-h-[380px]"
               >
-                {/* Floating 3D Parallax Document Verification Layer */}
-                <div className="hero-3d-float-layer pointer-events-none absolute top-4 start-4 z-20 hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950/65 backdrop-blur-md border border-white/20 text-white text-[11px] font-bold">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>
-                    {isEn
-                      ? 'Editable Word · 30+ Seals · Digital Sign'
-                      : 'Word لایه‌باز · ۳۰+ مهر · چاپ مستقیم'}
-                  </span>
-                </div>
                 {slides.map((slide, idx) => {
                   const isActive = idx === activeSlideIdx;
                   const slideTitle = isEn ? slide.titleEn : slide.titleFa;
-                  const slideSubtitle = isEn ? slide.subtitleEn : slide.subtitleFa;
-                  const slideBadge = isEn ? slide.badgeEn : slide.badgeFa;
                   const slideCta = isEn ? slide.ctaEn : slide.ctaFa;
 
                   return (
@@ -304,31 +315,20 @@ export const HeroSection: React.FC = () => {
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#090D16]/95 via-[#0F1E3D]/45 to-transparent" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#090D16]/85 via-[#0F1E3D]/15 to-transparent" />
 
-                      <div className="absolute inset-x-0 bottom-0 p-5 sm:p-7 text-white space-y-2.5">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-200">
-                          <Sparkles className="w-3.5 h-3.5 text-sky-300" />
-                          <span>{slideBadge}</span>
-                        </span>
-
-                        <h2 className="text-lg sm:text-xl font-extrabold leading-snug">
+                      <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6 text-white flex items-end justify-between gap-3">
+                        <h2 className="text-base sm:text-xl font-extrabold leading-snug line-clamp-1">
                           {slideTitle}
                         </h2>
-
-                        <div className="flex items-end justify-between gap-4">
-                          <p className="text-xs sm:text-sm text-slate-200/95 line-clamp-2 max-w-md">
-                            {slideSubtitle}
-                          </p>
-                          <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white hover:text-[#0F1E3D] backdrop-blur-sm border border-white/25 text-xs font-bold whitespace-nowrap shrink-0 transition-colors">
-                            <span>{slideCta}</span>
-                            {isEn ? (
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            ) : (
-                              <ArrowLeft className="w-3.5 h-3.5" />
-                            )}
-                          </span>
-                        </div>
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/18 hover:bg-white hover:text-[#0F1E3D] backdrop-blur-sm border border-white/25 text-xs font-bold whitespace-nowrap shrink-0 transition-colors">
+                          <span>{slideCta}</span>
+                          {isEn ? (
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          ) : (
+                            <ArrowLeft className="w-3.5 h-3.5" />
+                          )}
+                        </span>
                       </div>
                     </a>
                   );

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import {
   Archive,
+  BarChart3,
   BookOpen,
+  Clock,
   CreditCard,
   Edit3,
   Headphones,
@@ -12,14 +14,15 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { DEFAULT_HERO_SLIDES } from '../data/defaultData';
 import { useSanadino } from '../context/SanadinoContext';
 import { BlogPost, HeroSlide } from '../types/sanadino';
-import { toPersianDigits } from '../utils/numberToPersianWords';
+import { formatNumberWithCommas, toPersianDigits } from '../utils/numberToPersianWords';
 
-type AdminTab = 'banners' | 'blog' | 'plans' | 'support' | 'archives';
+type AdminTab = 'banners' | 'blog' | 'plans' | 'subscribers' | 'sales' | 'support' | 'archives';
 
 export const AdminPanelModal: React.FC = () => {
   const {
@@ -38,6 +41,10 @@ export const AdminPanelModal: React.FC = () => {
     toggleDocumentPermanent,
     deleteSavedDocument,
     clearAllUserArchives,
+    managedSubscribers,
+    salesTransactions,
+    updateSubscriberPlan,
+    simulateExpireCurrentUser,
     resetAllDemoData,
     showToast,
   } = useSanadino();
@@ -45,6 +52,10 @@ export const AdminPanelModal: React.FC = () => {
   const isEn = lang === 'en';
   const [activeTab, setActiveTab] = useState<AdminTab>('banners');
   const [editingTemplateId, setEditingTemplateId] = useState<string>(templates[0]?.id ?? '');
+  const [subSearch, setSubSearch] = useState('');
+  const [newSubPhone, setNewSubPhone] = useState('');
+  const [newSubPlan, setNewSubPlan] = useState<'pro' | 'ultra'>('pro');
+  const [newSubDays, setNewSubDays] = useState<30 | 90>(90);
 
   // Blog Create / Edit state
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
@@ -248,12 +259,14 @@ export const AdminPanelModal: React.FC = () => {
           </button>
         </div>
 
-        {/* 5 Streamlined Tabs */}
+        {/* Admin Tabs */}
         <div className="px-4 py-3 bg-slate-50 dark:bg-[#0D1322] border-b border-slate-200 dark:border-slate-800 flex flex-wrap gap-2">
           {[
             { id: 'banners', label: isEn ? 'Hero Slides & Banners' : 'اسلایدهای هیرو و بنرها', icon: Megaphone },
             { id: 'blog', label: isEn ? 'Blog Articles' : 'مدیریت وبلاگ', icon: BookOpen },
             { id: 'plans', label: isEn ? 'Plans & Templates' : 'پلن‌ها و قیمت اسناد', icon: CreditCard },
+            { id: 'subscribers', label: isEn ? 'Subscribers' : 'مدیریت اشتراک‌ها', icon: Users },
+            { id: 'sales', label: isEn ? 'Sales Ledger' : 'گزارش فروش', icon: BarChart3 },
             { id: 'support', label: isEn ? 'Support, Card & Trust' : 'پشتیبانی، شماره کارت و نمادها', icon: Headphones },
             { id: 'archives', label: isEn ? 'User Archives' : 'بایگانی اسناد', icon: Archive },
           ].map((tab) => {
@@ -999,6 +1012,235 @@ export const AdminPanelModal: React.FC = () => {
                   ))}
                 </div>
               )}
+            </div>
+          )}
+          {/* TAB: Subscribers Management & Expiration Simulator */}
+          {activeTab === 'subscribers' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 bg-slate-50/80 dark:bg-[#0D1322]">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#0F1E3D] dark:text-white">
+                    {isEn ? 'Subscribers & Automated Expiry Engine' : 'مدیریت مشترکین و موتور انقضای خودکار'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {isEn
+                      ? 'Assign Pro/Ultra passes for 30 or 90 days or test automatic expiration downgrade.'
+                      : 'تغییر دستی پلن ۳۰ یا ۹۰ روزه کاربران یا شبیه‌سازی انقضای خودکار حساب فعلی.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={simulateExpireCurrentUser}
+                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-xs font-bold cursor-pointer"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>
+                    {isEn ? 'Simulate Current User Expiry' : 'شبیه‌سازی انقضای اشتراک فعلی'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Grant / Add Subscriber */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                <h4 className="text-xs font-extrabold text-slate-800 dark:text-white">
+                  {isEn ? 'Activate / Update User Subscription' : 'فعال‌سازی یا تغییر اشتراک کاربر'}
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <input
+                    type="text"
+                    value={newSubPhone}
+                    onChange={(e) => setNewSubPhone(e.target.value)}
+                    placeholder={isEn ? 'Phone or Email (e.g. 0912...)' : 'شماره موبایل یا ایمیل'}
+                    className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
+                  />
+                  <select
+                    value={newSubPlan}
+                    onChange={(e) =>
+                      setNewSubPlan(e.target.value === 'ultra' ? 'ultra' : 'pro')
+                    }
+                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs font-bold"
+                  >
+                    <option value="pro">{isEn ? 'Pro' : 'پرو'}</option>
+                    <option value="ultra">{isEn ? 'Ultra' : 'اولترا'}</option>
+                  </select>
+                  <div className="flex gap-2">
+                    <select
+                      value={newSubDays}
+                      onChange={(e) => setNewSubDays(Number(e.target.value) === 30 ? 30 : 90)}
+                      className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-2.5 py-2 text-xs font-bold"
+                    >
+                      <option value={30}>{isEn ? '30d' : '۳۰ روز'}</option>
+                      <option value={90}>{isEn ? '90d' : '۹۰ روز'}</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newSubPhone.trim()) return;
+                        updateSubscriberPlan(newSubPhone.trim(), newSubPlan, newSubDays);
+                        setNewSubPhone('');
+                        showToast(
+                          isEn ? 'Subscriber plan updated.' : 'اشتراک کاربر با موفقیت اعمال شد.'
+                        );
+                      }}
+                      className="px-3 py-2 rounded-xl bg-[#0F1E3D] text-white text-xs font-bold cursor-pointer"
+                    >
+                      {isEn ? 'Apply' : 'ثبت'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Filter & Subscribers List */}
+              <div className="space-y-3">
+                <input
+                  type="text"
+                  value={subSearch}
+                  onChange={(e) => setSubSearch(e.target.value)}
+                  placeholder={isEn ? 'Search by phone or name...' : 'جستجو بر اساس شماره یا نام...'}
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
+                />
+
+                <div className="space-y-2">
+                  {managedSubscribers
+                    .filter((s) => {
+                      const q = subSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        s.phoneOrEmail.toLowerCase().includes(q) ||
+                        s.fullName.toLowerCase().includes(q)
+                      );
+                    })
+                    .map((sub) => {
+                      const expMs = Date.parse(sub.planExpiresAt);
+                      const remDays =
+                        sub.plan === 'free' || Number.isNaN(expMs)
+                          ? 0
+                          : Math.max(0, Math.ceil((expMs - Date.now()) / (24 * 3600 * 1000)));
+                      return (
+                        <div
+                          key={sub.id}
+                          className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                        >
+                          <div>
+                            <p className="font-bold text-slate-900 dark:text-white">
+                              {sub.fullName} ·{' '}
+                              <span className="font-mono text-slate-500">{sub.phoneOrEmail}</span>
+                            </p>
+                            <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                              {isEn ? 'Remaining:' : 'اعتبار باقی‌مانده:'}{' '}
+                              {sub.plan === 'free'
+                                ? isEn
+                                  ? 'Expired / Free'
+                                  : 'منقضی / رایگان'
+                                : isEn
+                                  ? `${remDays} days`
+                                  : `${toPersianDigits(remDays)} روز`}{' '}
+                              · {isEn ? 'Spent:' : 'جمع خرید:'}{' '}
+                              {formatNumberWithCommas(sub.totalSpentToman, !isEn)}{' '}
+                              {isEn ? 'T' : 'تومان'}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            {(['free', 'pro', 'ultra'] as const).map((tier) => (
+                              <button
+                                key={tier}
+                                type="button"
+                                onClick={() => updateSubscriberPlan(sub.phoneOrEmail, tier, 90)}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase cursor-pointer border ${
+                                  sub.plan === tier
+                                    ? 'bg-[#0F1E3D] text-white border-[#0F1E3D]'
+                                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                {tier}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: Sales Ledger & Revenue */}
+          {activeTab === 'sales' && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 bg-slate-50/70 dark:bg-[#0D1322]">
+                  <p className="text-[11px] text-slate-500">
+                    {isEn ? 'Total Recorded Revenue' : 'مجموع فروش ثبت‌شده'}
+                  </p>
+                  <p className="text-xl font-black text-[#0F1E3D] dark:text-white tabular-nums mt-1">
+                    {formatNumberWithCommas(
+                      salesTransactions.reduce((acc, tx) => acc + tx.amountToman, 0),
+                      !isEn
+                    )}{' '}
+                    <span className="text-xs font-bold">{isEn ? 'Toman' : 'تومان'}</span>
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 bg-slate-50/70 dark:bg-[#0D1322]">
+                  <p className="text-[11px] text-slate-500">
+                    {isEn ? 'Transactions Count' : 'تعداد تراکنش‌ها'}
+                  </p>
+                  <p className="text-xl font-black text-slate-900 dark:text-white tabular-nums mt-1">
+                    {isEn ? salesTransactions.length : toPersianDigits(salesTransactions.length)}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 bg-slate-50/70 dark:bg-[#0D1322]">
+                  <p className="text-[11px] text-slate-500">
+                    {isEn ? 'Active Paid Subscribers' : 'مشترکین فعال پرو/اولترا'}
+                  </p>
+                  <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">
+                    {isEn
+                      ? managedSubscribers.filter((s) => s.plan !== 'free').length
+                      : toPersianDigits(
+                          managedSubscribers.filter((s) => s.plan !== 'free').length
+                        )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+                <table className="w-full text-xs text-start border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 dark:bg-[#0D1322] border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                      <th className="py-2.5 px-3 text-start font-bold">
+                        {isEn ? 'Item' : 'عنوان سفارش'}
+                      </th>
+                      <th className="py-2.5 px-3 text-start font-bold">
+                        {isEn ? 'Buyer' : 'خریدار'}
+                      </th>
+                      <th className="py-2.5 px-3 text-center font-bold">
+                        {isEn ? 'Type' : 'نوع'}
+                      </th>
+                      <th className="py-2.5 px-3 text-end font-bold">
+                        {isEn ? 'Amount' : 'مبلغ'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {salesTransactions.map((tx) => (
+                      <tr key={tx.id}>
+                        <td className="py-2.5 px-3 font-bold text-slate-900 dark:text-white">
+                          {tx.itemTitle}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300 tabular-nums">
+                          {tx.buyer}
+                        </td>
+                        <td className="py-2.5 px-3 text-center uppercase text-[10.5px] font-bold text-slate-500">
+                          {tx.kind}
+                        </td>
+                        <td className="py-2.5 px-3 text-end font-extrabold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                          {formatNumberWithCommas(tx.amountToman, !isEn)} {isEn ? 'T' : 'تومان'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

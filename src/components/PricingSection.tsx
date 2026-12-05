@@ -1,13 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, FileText, Sparkles } from 'lucide-react';
 import { handleSheenMouseMove, useSanadino } from '../context/SanadinoContext';
 import { localizePlan } from '../data/translations';
-import { formatNumberWithCommas } from '../utils/numberToPersianWords';
+import { formatNumberWithCommas, toPersianDigits } from '../utils/numberToPersianWords';
 import { CrownBadge } from './CrownBadge';
 
 export const PricingSection: React.FC = () => {
-  const { lang, plans, navigateTo, user } = useSanadino();
+  const { lang, plans, navigateTo, setCheckoutTarget, user } = useSanadino();
   const isEn = lang === 'en';
+  const [billingDuration, setBillingDuration] = useState<30 | 90>(90);
 
   return (
     <section
@@ -15,20 +16,48 @@ export const PricingSection: React.FC = () => {
       className="scroll-mt-24 py-12 sm:py-16 border-t border-slate-200/70 dark:border-slate-800/70"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-7">
-        <div className="max-w-3xl">
-          <p className="text-xs font-semibold text-[#0F1E3D] dark:text-blue-300 mb-1">
-            {isEn ? '3-Month Passes & Single-Document Unlock' : 'پلن‌های اشتراک سه‌ماهه و خرید تکی اسناد'}
-          </p>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
-            {isEn
-              ? 'Choose the Plan That Fits Your Legal & Office Workflow'
-              : 'انتخاب پلن متناسب با نیاز حقوقی و اداری شما'}
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5">
-            {isEn
-              ? 'All office utilities are free. Open Pro or Ultra for complete comparison, FAQ, and unlimited watermark-free exports.'
-              : 'تمامی ابزارک‌های محاسباتی رایگان هستند. با کلیک روی هر اشتراک جزئیات کامل، مقایسه و سوالات متداول را ببینید یا سند تکی تنظیم کنید.'}
-          </p>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="max-w-3xl">
+            <p className="text-xs font-semibold text-[#0F1E3D] dark:text-blue-300 mb-1">
+              {isEn ? '30-Day & 90-Day Passes + Single Unlock' : 'پلن‌های اشتراک ۳۰ و ۹۰ روزه + خرید تکی اسناد'}
+            </p>
+            <h2 className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-slate-900 dark:text-white">
+              {isEn
+                ? 'Choose the Plan That Fits Your Legal, Freelance & Resume Workflow'
+                : 'انتخاب پلن متناسب با نیاز حقوقی، فریلنسری و رزومه‌سازی شما'}
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5">
+              {isEn
+                ? 'All calculators are free. Upgrade to Pro or Ultra for unlimited watermark-free exports, VIP resumes, AI tools & Client Vault.'
+                : 'تمامی ماشین‌حساب‌ها رایگان هستند. با اشتراک پرو یا اولترا به خروجی نامحدود بدون واترمارک، رزومه حرفه‌ای، دستیار هوشمند AI و بانک مشتریان دسترسی دارید.'}
+            </p>
+          </div>
+
+          {/* 30-Day vs 90-Day Billing Toggle */}
+          <div className="inline-flex items-center p-1 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A29] shrink-0 self-start">
+            <button
+              type="button"
+              onClick={() => setBillingDuration(30)}
+              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                billingDuration === 30
+                  ? 'bg-[#0F1E3D] text-white'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {isEn ? '1 Month (30 Days)' : '۱ ماهه (۳۰ روز)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setBillingDuration(90)}
+              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                billingDuration === 90
+                  ? 'bg-[#0F1E3D] text-white'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {isEn ? '3 Months (90 Days · Save)' : '۳ ماهه (۹۰ روز · به‌صرفه)'}
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -37,6 +66,22 @@ export const PricingSection: React.FC = () => {
             const isActiveUserPlan = user?.plan === plan.id;
             const isPro = plan.id === 'pro';
             const isUltra = plan.id === 'ultra';
+            const displayPrice =
+              billingDuration === 30
+                ? Math.round((plan.priceToman * 0.45) / 1000) * 1000
+                : plan.priceToman;
+            const displayOriginalPrice =
+              billingDuration === 30
+                ? Math.round((plan.originalPriceToman * 0.45) / 1000) * 1000
+                : plan.originalPriceToman;
+            const durationText =
+              billingDuration === 30
+                ? isEn
+                  ? '30-Day Pass'
+                  : 'اشتراک ۳۰ روزه'
+                : isEn
+                  ? '3-Month Pass (Full 90 Days)'
+                  : 'اشتراک سه‌ماهه (۹۰ روز کامل)';
 
             const cardInner = (
               <div
@@ -53,13 +98,13 @@ export const PricingSection: React.FC = () => {
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p
-                        className={`text-xs font-bold mb-1 ${
+                        className={`text-xs font-extrabold mb-1 ${
                           isUltra
                             ? 'bg-gradient-to-r from-amber-500 via-fuchsia-600 to-cyan-600 bg-clip-text text-transparent'
                             : 'text-sky-700 dark:text-sky-300'
                         }`}
                       >
-                        {plan.durationLabel} · {plan.badgeText}
+                        {durationText} · {plan.badgeText}
                       </p>
                       <h3 className="text-xl font-extrabold flex items-center gap-2.5">
                         <CrownBadge plan={isUltra ? 'ultra' : 'pro'} size="lg" variant="icon" />
@@ -75,15 +120,17 @@ export const PricingSection: React.FC = () => {
                   <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800">
                     <div className="flex items-baseline gap-2 tabular-nums">
                       <span className="text-2xl sm:text-3xl font-extrabold text-[#0F1E3D] dark:text-white">
-                        {formatNumberWithCommas(plan.priceToman, !isEn)}
+                        {formatNumberWithCommas(displayPrice, !isEn)}
                       </span>
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        {isEn ? 'Toman / 3 Months' : 'تومان / ۳ ماه'}
+                      <span className="text-xs font-extrabold text-[#0F1E3D] dark:text-sky-300">
+                        {isEn
+                          ? `Toman / ${billingDuration}d`
+                          : `تومان / ${toPersianDigits(billingDuration)} روز`}
                       </span>
                     </div>
-                    {plan.originalPriceToman > plan.priceToman && (
+                    {displayOriginalPrice > displayPrice && (
                       <p className="text-xs line-through text-slate-400 tabular-nums mt-0.5">
-                        {formatNumberWithCommas(plan.originalPriceToman, !isEn)}{' '}
+                        {formatNumberWithCommas(displayOriginalPrice, !isEn)}{' '}
                         {isEn ? 'Toman' : 'تومان'}
                       </p>
                     )}
@@ -102,30 +149,68 @@ export const PricingSection: React.FC = () => {
                         <span>{feat}</span>
                       </li>
                     ))}
+                    <li className="flex items-start gap-2 font-semibold text-slate-800 dark:text-white">
+                      <Check
+                        className={`w-4 h-4 shrink-0 mt-0.5 ${
+                          isUltra
+                            ? 'text-fuchsia-600 dark:text-amber-300'
+                            : 'text-sky-600 dark:text-sky-300'
+                        }`}
+                      />
+                      <span>
+                        {isUltra
+                          ? isEn
+                            ? 'Unlimited VIP Resumes (ZERO Branding) + AI Polisher & Legal Assistant + Client Vault'
+                            : 'رزومه‌ساز نامحدود با ۸ قالب VIP (بدون هیچ برندینگ) + هوش مصنوعی و بانک مشتریان'
+                          : isEn
+                            ? '3 Clean Resumes/month + Unlimited Pro Invoices & 3-Mode Watermark'
+                            : 'ساخت ۳ رزومه حرفه‌ای در ماه + فاکتور و رسید نامحدود + واترمارک ۳ حالته'}
+                      </span>
+                    </li>
                   </ul>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => navigateTo({ name: 'plan', planId: plan.id })}
-                  data-testid={`plan-btn-${plan.id}`}
-                  className={`w-full py-3 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                    isPro || isUltra
-                      ? 'btn-navy-tactile text-white'
-                      : 'border border-[#0F1E3D]/30 dark:border-blue-400/40 bg-[#F8FAFC] dark:bg-[#0E1525] text-[#0F1E3D] dark:text-white'
-                  }`}
-                >
-                  <span>
-                    {isActiveUserPlan
-                      ? isEn
-                        ? 'Active Plan · View Details'
-                        : 'اشتراک فعال · مشاهده جزئیات'
-                      : isEn
-                        ? `View ${plan.name} Details`
-                        : `مشاهده جزئیات و خرید ${plan.name}`}
-                  </span>
-                  {isEn ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
-                </button>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCheckoutTarget({
+                        type: plan.id,
+                        id: plan.id,
+                        title: isEn
+                          ? `${plan.name} (${billingDuration} Days)`
+                          : `${plan.name} (${toPersianDigits(billingDuration)} روزه)`,
+                        priceToman: displayPrice,
+                        durationDays: billingDuration,
+                      })
+                    }
+                    className={`w-full min-h-[44px] py-3 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                      isPro || isUltra
+                        ? 'btn-navy-tactile text-white'
+                        : 'border border-[#0F1E3D]/30 dark:border-blue-400/40 bg-[#F8FAFC] dark:bg-[#0E1525] text-[#0F1E3D] dark:text-white'
+                    }`}
+                  >
+                    <span>
+                      {isActiveUserPlan
+                        ? isEn
+                          ? 'Active Plan · Extend / Renew'
+                          : 'اشتراک فعال · تمدید فوری'
+                        : isEn
+                          ? `Activate ${plan.name}`
+                          : `خرید فوری ${plan.name}`}
+                    </span>
+                    {isEn ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => navigateTo({ name: 'plan', planId: plan.id })}
+                    data-testid={`plan-btn-${plan.id}`}
+                    className="w-full py-2 text-xs font-bold text-[#0F1E3D] dark:text-blue-300 hover:underline cursor-pointer"
+                  >
+                    {isEn ? 'Full Comparison & FAQ' : 'مشاهده مقایسه کامل و سوالات متداول'}
+                  </button>
+                </div>
               </div>
             );
 

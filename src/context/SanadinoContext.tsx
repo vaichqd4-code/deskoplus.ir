@@ -10,28 +10,103 @@ import {
   AppRoute,
   BlogPost,
   CheckoutTarget,
+  ClientProfileRecord,
   ContractTemplate,
   LanguageMode,
   LegalModalType,
+  ManagedSubscriberRecord,
   PrintPortalDocumentState,
+  SalesTransactionRecord,
   SavedDocument,
   SiteSettings,
   SubscriptionPlan,
   ThemeMode,
+  TrackingRegistryRecord,
   UserAccount,
   UtilityToolId,
 } from '../types/sanadino';
 import { decodeSignatureReturnToken, saveLocalRemoteSignature } from '../utils/remoteSign';
+import { normalizeDigits } from '../utils/numberToPersianWords';
+import {
+  clearArchivedDocs,
+  deleteArchivedDoc,
+  getAllArchivedDocs,
+  putArchivedDoc,
+  saveAllArchivedDocs,
+} from '../utils/archiveDb';
 
 const STORAGE_KEYS = {
   theme: 'deskoplus_theme_v1',
   lang: 'deskoplus_lang_v1',
-  templates: 'deskoplus_templates_v1',
+  templates: 'deskoplus_templates_v2',
   blogs: 'deskoplus_blogs_v1',
-  plans: 'deskoplus_plans_v1',
+  plans: 'deskoplus_plans_v2',
   settings: 'deskoplus_settings_v2',
   user: 'deskoplus_user_v1',
+  trackingRegistry: 'deskoplus_tracking_registry_v1',
+  subscribers: 'deskoplus_subscribers_v1',
+  sales: 'deskoplus_sales_v1',
 };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function enforceSubscriptionExpiration(
+  account: UserAccount | null,
+  nowMs = Date.now()
+): { user: UserAccount | null; expiredFrom?: 'pro' | 'ultra' } {
+  if (!account || account.plan === 'free') {
+    return { user: account };
+  }
+  if (account.planExpiresAt) {
+    const expiresMs = Date.parse(account.planExpiresAt);
+    if (!Number.isNaN(expiresMs) && expiresMs <= nowMs) {
+      return {
+        user: {
+          ...account,
+          plan: 'free',
+        },
+        expiredFrom: account.plan,
+      };
+    }
+  }
+  return { user: account };
+}
+
+export function getRemainingPlanDays(
+  account: UserAccount | null,
+  nowMs = Date.now()
+): number {
+  if (!account || account.plan === 'free' || !account.planExpiresAt) return 0;
+  const expiresMs = Date.parse(account.planExpiresAt);
+  if (Number.isNaN(expiresMs) || expiresMs <= nowMs) return 0;
+  return Math.max(1, Math.ceil((expiresMs - nowMs) / DAY_MS));
+}
+
+function getCurrentMonthKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function buildDeskoDeepLink(type: 'article' | 'template' | 'tool', id: string): string {
+  return `https://deskoplus.ir/?${type}=${encodeURIComponent(id)}`;
+}
+
+export function parseSearchDeepLink(
+  searchStr: string
+): { type: 'article' | 'template' | 'tool'; id: string } | null {
+  try {
+    const params = new URLSearchParams(searchStr || '');
+    const article = params.get('article')?.trim();
+    if (article) return { type: 'article', id: article };
+    const template = params.get('template')?.trim();
+    if (template) return { type: 'template', id: template };
+    const tool = params.get('tool')?.trim();
+    if (tool) return { type: 'tool', id: tool };
+  } catch {
+    // ignore invalid query strings
+  }
+  return null;
+}
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -120,6 +195,9 @@ export function parseHashRoute(hashStr: string): AppRoute {
   if (hash === 'archive') {
     return { name: 'archive' };
   }
+  if (hash === 'resume-builder' || hash.startsWith('resume-builder?')) {
+    return { name: 'resume_builder' };
+  }
   return { name: 'home' };
 }
 
@@ -161,6 +239,11 @@ interface SanadinoContextValue {
   setAdminOpen: (v: boolean) => void;
   isSupportOpen: boolean;
   setSupportOpen: (v: boolean) => void;
+  isTrackingVerifyOpen: boolean;
+  setTrackingVerifyOpen: (v: boolean) => void;
+  registerIssuedTrackingRecord: (rec: TrackingRegistryRecord) => void;
+  verifyTrackingCode: (code: string) => Promise<TrackingRegistryRecord | null>;
+  copyDeepLink: (type: 'article' | 'template' | 'tool', id: string) => Promise<void>;
   activeLegalModal: LegalModalType;
   setActiveLegalModal: (v: LegalModalType) => void;
   activeBlogPost: BlogPost | null;
@@ -176,6 +259,28 @@ interface SanadinoContextValue {
   isPrintModalOpen: boolean;
   setPrintModalOpen: (v: boolean) => void;
   openPrintModalWithDoc: (doc: PrintPortalDocumentState) => void;
+  // Subscriptions, Resume & Tool Gating, Client Profiles, Admin Metrics
+  hasActiveTier: (tier: 'pro' | 'ultra') => boolean;
+  canExportUtilityTool: (toolId: 'invoice' | 'receipt') => boolean;
+  recordFreeToolExport: () => void;
+  canExportResume: (resumeId: string, templateIsVip?: boolean) => {
+    allowed: boolean;
+    reason?: 'limit' | 'vip_template' | 'free_watermark';
+    remainingThisMonth: number;
+  };
+  recordResumeGeneration: (resumeId?: string) => void;
+  saveClientProfile: (profile: Omit<ClientProfileRecord, 'id' | 'updatedAtIso'>) => void;
+  deleteClientProfile: (id: string) => void;
+  expiredBannerTier: 'pro' | 'ultra' | null;
+  dismissExpiredBanner: () => void;
+  managedSubscribers: ManagedSubscriberRecord[];
+  salesTransactions: SalesTransactionRecord[];
+  updateSubscriberPlan: (
+    phoneOrEmail: string,
+    plan: 'free' | 'pro' | 'ultra',
+    durationDays?: 30 | 90
+  ) => void;
+  simulateExpireCurrentUser: () => void;
   resetAllDemoData: () => void;
   toastMessage: string | null;
   showToast: (msg: string) => void;
@@ -200,6 +305,8 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
       return {
         ...def,
         ...existing,
+        category: def.category,
+        isPopular: def.isPopular ?? existing.isPopular,
         tier: existing.tier ?? def.tier,
         previewStyle: existing.previewStyle ?? def.previewStyle,
       };
@@ -216,20 +323,21 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
     if (
       !Array.isArray(stored) ||
       stored.length < DEFAULT_BLOG_POSTS.length ||
-      !stored.some((p) => Array.isArray(p.sections) && p.sections.length > 0)
+      !stored.some((p) => (p.sections?.length ?? 0) >= 6)
     ) {
       return DEFAULT_BLOG_POSTS;
     }
     return stored.map((post) => {
       const def = DEFAULT_BLOG_POSTS.find((d) => d.id === post.id);
-      const isLegacyExternal =
+      const isLegacyCover =
         !post.coverImage ||
+        post.coverImage.startsWith('/images/blog/') ||
         post.coverImage.includes('cdn.stocksnap.io') ||
         post.coverImage.includes('wikimedia.org');
       return {
         ...post,
         author: post.author || def?.author || 'یونس حیاتی',
-        coverImage: isLegacyExternal ? def?.coverImage : post.coverImage,
+        coverImage: isLegacyCover ? def?.coverImage : post.coverImage,
       };
     });
   });
@@ -270,15 +378,118 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
           : DEFAULT_HERO_SLIDES,
     };
   });
+  const [expiredBannerTier, setExpiredBannerTier] = useState<'pro' | 'ultra' | null>(null);
   const [user, setUser] = useState<UserAccount | null>(() => {
     const stored = readStorage<UserAccount | null>(STORAGE_KEYS.user, null);
     if (!stored) return null;
-    return { ...stored, savedDocs: pruneExpiredDocs(stored.savedDocs || []) };
+    const { user: checked } = enforceSubscriptionExpiration({
+      ...stored,
+      savedDocs: pruneExpiredDocs(stored.savedDocs || []),
+    });
+    return checked;
   });
-
-  const [route, setRoute] = useState<AppRoute>(() =>
-    typeof window !== 'undefined' ? parseHashRoute(window.location.hash) : { name: 'home' }
+  const [managedSubscribers, setManagedSubscribers] = useState<ManagedSubscriberRecord[]>(() =>
+    readStorage<ManagedSubscriberRecord[]>(STORAGE_KEYS.subscribers, [
+      {
+        id: 'sub-demo-1',
+        phoneOrEmail: '09123456780',
+        fullName: 'دفتر حقوقی دادآفرین',
+        plan: 'ultra',
+        planStartedAt: new Date(Date.now() - 18 * DAY_MS).toISOString(),
+        planDurationDays: 90,
+        planExpiresAt: new Date(Date.now() + 72 * DAY_MS).toISOString(),
+        totalSpentToman: 490000,
+      },
+      {
+        id: 'sub-demo-2',
+        phoneOrEmail: '09354442211',
+        fullName: 'استودیو طراحی ویستا',
+        plan: 'pro',
+        planStartedAt: new Date(Date.now() - 11 * DAY_MS).toISOString(),
+        planDurationDays: 90,
+        planExpiresAt: new Date(Date.now() + 79 * DAY_MS).toISOString(),
+        totalSpentToman: 290000,
+      },
+    ])
   );
+  const [salesTransactions, setSalesTransactions] = useState<SalesTransactionRecord[]>(() =>
+    readStorage<SalesTransactionRecord[]>(STORAGE_KEYS.sales, [
+      {
+        id: 'tx-seed-1',
+        dateIso: new Date(Date.now() - 18 * DAY_MS).toISOString(),
+        buyer: '09123456780',
+        itemTitle: 'پلن اولترا (Ultra) — ۹۰ روزه',
+        kind: 'ultra',
+        amountToman: 490000,
+        durationDays: 90,
+      },
+      {
+        id: 'tx-seed-2',
+        dateIso: new Date(Date.now() - 11 * DAY_MS).toISOString(),
+        buyer: '09354442211',
+        itemTitle: 'پلن پرو (Pro) — ۹۰ روزه',
+        kind: 'pro',
+        amountToman: 290000,
+        durationDays: 90,
+      },
+    ])
+  );
+
+  // Hydrate full-resolution saved documents from IndexedDB & migrate any legacy localStorage drafts
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const dbDocs = await getAllArchivedDocs();
+      if (!active) return;
+
+      const legacyDocs = readStorage<UserAccount | null>(STORAGE_KEYS.user, null)?.savedDocs ?? [];
+      if (dbDocs.length === 0 && legacyDocs.length > 0) {
+        const cleaned = pruneExpiredDocs(legacyDocs);
+        await saveAllArchivedDocs(cleaned);
+        if (!active) return;
+        setUser((prev) => (prev ? { ...prev, savedDocs: cleaned } : prev));
+        return;
+      }
+
+      if (dbDocs.length > 0) {
+        const cleaned = pruneExpiredDocs(dbDocs);
+        if (cleaned.length !== dbDocs.length) {
+          void saveAllArchivedDocs(cleaned);
+        }
+        setUser((prev) => {
+          if (prev) return { ...prev, savedDocs: cleaned };
+          return {
+            phoneOrEmail: lang === 'en' ? 'Local Device Account' : 'حساب محلی دستگاه',
+            fullName: lang === 'en' ? 'DeskoPlus User' : 'کاربر دسکو پلاس',
+            plan: 'free',
+            unlockedDocIds: [],
+            savedDocs: cleaned,
+          };
+        });
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const [route, setRoute] = useState<AppRoute>(() => {
+    if (typeof window === 'undefined') return { name: 'home' };
+    if (
+      window.location.pathname === '/resume-builder' ||
+      window.location.pathname.endsWith('/resume-builder')
+    ) {
+      return { name: 'resume_builder' };
+    }
+    const deep = parseSearchDeepLink(window.location.search);
+    if (deep?.type === 'article') {
+      return { name: 'blog', slug: deep.id };
+    }
+    if (deep?.type === 'tool' && VALID_TOOLS.includes(deep.id as UtilityToolId)) {
+      return { name: 'tool', toolId: deep.id as UtilityToolId };
+    }
+    return parseHashRoute(window.location.hash);
+  });
 
   const [isMobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [isAuthOpen, setAuthOpen] = useState(false);
@@ -293,8 +504,15 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
     return false;
   });
   const [isSupportOpen, setSupportOpen] = useState(false);
+  const [isTrackingVerifyOpen, setTrackingVerifyOpen] = useState(false);
   const [checkoutTarget, setCheckoutTarget] = useState<CheckoutTarget | null>(null);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('rent-residential');
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const deep = parseSearchDeepLink(window.location.search);
+      if (deep?.type === 'template') return deep.id;
+    }
+    return 'rent-residential';
+  });
   const [loadedDraft, setLoadedDraft] = useState<SavedDocument | null>(null);
   const [printPortalState, setPrintPortalState] = useState<PrintPortalDocumentState | null>(null);
   const [isPrintModalOpen, setPrintModalOpen] = useState(false);
@@ -303,6 +521,23 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
   const showToast = (msg: string) => {
     setToastMessage(msg);
   };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const deep = parseSearchDeepLink(window.location.search);
+    if (deep?.type === 'template') {
+      const valid = templates.find((t) => t.id === deep.id);
+      if (valid) {
+        setSelectedTemplateId(valid.id);
+        setTimeout(() => {
+          const el =
+            document.getElementById('template-customization-form') ||
+            document.getElementById('studio');
+          el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -320,6 +555,17 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
       if (pathIsAdmin) {
         setAdminOpen(true);
         return;
+      }
+      const deep = parseSearchDeepLink(window.location.search);
+      if (!window.location.hash && deep) {
+        if (deep.type === 'article') {
+          setRoute({ name: 'blog', slug: deep.id });
+          return;
+        }
+        if (deep.type === 'tool' && VALID_TOOLS.includes(deep.id as UtilityToolId)) {
+          setRoute({ name: 'tool', toolId: deep.id as UtilityToolId });
+          return;
+        }
       }
       const next = parseHashRoute(window.location.hash);
       if (next.name === 'sign_return' && next.tokenEncoded) {
@@ -374,6 +620,8 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
       window.location.hash = `legal/${nextRoute.legalType}`;
     } else if (nextRoute.name === 'archive') {
       window.location.hash = 'archive';
+    } else if (nextRoute.name === 'resume_builder') {
+      window.location.hash = 'resume-builder';
     } else if (nextRoute.name === 'sign') {
       window.location.hash = nextRoute.payloadEncoded
         ? `sign/${encodeURIComponent(nextRoute.trackingCode)}?p=${nextRoute.payloadEncoded}`
@@ -455,11 +703,86 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(user));
+      if (!user) {
+        localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(null));
+      } else {
+        // Persist lightweight account metadata only in localStorage; savedDocs reside in IndexedDB
+        const lightweightUser: UserAccount = {
+          phoneOrEmail: user.phoneOrEmail,
+          fullName: user.fullName,
+          plan: user.plan,
+          planStartedAt: user.planStartedAt,
+          planDurationDays: user.planDurationDays,
+          planExpiresAt: user.planExpiresAt,
+          monthlyResumeCount: user.monthlyResumeCount,
+          monthlyResumeMonth: user.monthlyResumeMonth,
+          unlockedResumeIds: user.unlockedResumeIds,
+          unlockedToolExports: user.unlockedToolExports,
+          freeToolExportsUsed: user.freeToolExportsUsed,
+          clientProfiles: user.clientProfiles,
+          unlockedDocIds: user.unlockedDocIds,
+          savedDocs: [],
+        };
+        localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(lightweightUser));
+      }
     } catch {
       // ignore
     }
   }, [user]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.subscribers, JSON.stringify(managedSubscribers));
+    } catch {
+      // ignore
+    }
+  }, [managedSubscribers]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.sales, JSON.stringify(salesTransactions));
+    } catch {
+      // ignore
+    }
+  }, [salesTransactions]);
+
+  // Automatic subscription expiration enforcement (on load, focus & every 60s)
+  useEffect(() => {
+    const verifyActiveExpiry = () => {
+      const now = Date.now();
+      setUser((prev) => {
+        if (!prev || prev.plan === 'free') return prev;
+        const { user: nextUser, expiredFrom } = enforceSubscriptionExpiration(prev, now);
+        if (expiredFrom) {
+          setExpiredBannerTier(expiredFrom);
+          showToast(
+            lang === 'en'
+              ? `Your ${expiredFrom.toUpperCase()} subscription has expired and switched to Free.`
+              : `اعتبار اشتراک ${expiredFrom === 'ultra' ? 'اولترا' : 'پرو'} شما به پایان رسید و حساب به پلن رایگان بازگشت.`
+          );
+        }
+        return nextUser;
+      });
+      setManagedSubscribers((prev) =>
+        prev.map((sub) => {
+          if (sub.plan === 'free') return sub;
+          const expMs = Date.parse(sub.planExpiresAt);
+          if (!Number.isNaN(expMs) && expMs <= now) {
+            return { ...sub, plan: 'free' };
+          }
+          return sub;
+        })
+      );
+    };
+
+    verifyActiveExpiry();
+    const interval = setInterval(verifyActiveExpiry, 60_000);
+    window.addEventListener('focus', verifyActiveExpiry);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', verifyActiveExpiry);
+    };
+  }, [lang]);
 
   // Dynamic per-route bilingual SEO <title>, OpenGraph tags & JSON-LD schema
   useEffect(() => {
@@ -624,6 +947,25 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    if (route.name === 'resume_builder') {
+      applyHeadMeta(
+        lang === 'en'
+          ? `Pro ATS Resume Builder & QR Portfolio | ${brandName}`
+          : `رزومه‌ساز حرفه‌ای دسکو پلاس با هوش مصنوعی و بارکد QR | ${brandName}`,
+        lang === 'en'
+          ? 'Build colorful ATS-ready bilingual resumes with live ATS scoring, AI text polishing, portfolio QR code, and clean PDF export.'
+          : 'ساخت رزومه استاندارد و رنگی با ۸ قالب تخصصی، امتیازسنج هوشمند ATS، بهینه‌سازی متن با AI و خروجی PDF بدون واترمارک.',
+        {
+          '@context': 'https://schema.org',
+          '@type': 'WebApplication',
+          name: lang === 'en' ? 'DeskoPlus Pro Resume Builder' : 'رزومه‌ساز پیشرفته دسکو پلاس',
+          applicationCategory: 'BusinessApplication',
+          operatingSystem: 'All',
+        }
+      );
+      return;
+    }
+
     applyHeadMeta(
       lang === 'en'
         ? `${brandName} | Smart Contracts, Invoices & Office Document Studio`
@@ -639,41 +981,232 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
 
   const loginUser = (phoneOrEmail: string) => {
     setUser((prev) => {
-      if (prev && prev.phoneOrEmail === phoneOrEmail) return prev;
-      return {
+      if (prev && prev.phoneOrEmail === phoneOrEmail) {
+        const { user: checked, expiredFrom } = enforceSubscriptionExpiration(prev);
+        if (expiredFrom) setExpiredBannerTier(expiredFrom);
+        return checked;
+      }
+      // Check if an admin-managed subscriber profile matches this phone/email
+      const matchedSub = managedSubscribers.find(
+        (s) => s.phoneOrEmail.trim().toLowerCase() === phoneOrEmail.trim().toLowerCase()
+      );
+      const baseAccount: UserAccount = {
         phoneOrEmail,
         fullName: phoneOrEmail.includes('@')
           ? phoneOrEmail.split('@')[0]
-          : lang === 'en'
-            ? 'DeskoPlus Member'
-            : 'کاربر گرامی دسکو پلاس',
-        plan: prev?.plan ?? 'free',
+          : matchedSub?.fullName ||
+            (lang === 'en' ? 'DeskoPlus Member' : 'کاربر گرامی دسکو پلاس'),
+        plan: matchedSub?.plan ?? prev?.plan ?? 'free',
+        planStartedAt: matchedSub?.planStartedAt ?? prev?.planStartedAt,
+        planDurationDays: matchedSub?.planDurationDays ?? prev?.planDurationDays,
+        planExpiresAt: matchedSub?.planExpiresAt ?? prev?.planExpiresAt,
+        monthlyResumeCount: prev?.monthlyResumeCount ?? 0,
+        monthlyResumeMonth: prev?.monthlyResumeMonth ?? getCurrentMonthKey(),
+        unlockedResumeIds: prev?.unlockedResumeIds ?? [],
+        unlockedToolExports: prev?.unlockedToolExports ?? [],
+        freeToolExportsUsed: prev?.freeToolExportsUsed ?? 0,
+        clientProfiles: prev?.clientProfiles ?? [],
         unlockedDocIds: prev?.unlockedDocIds ?? [],
         savedDocs: pruneExpiredDocs(prev?.savedDocs ?? []),
       };
+      const { user: checked, expiredFrom } = enforceSubscriptionExpiration(baseAccount);
+      if (expiredFrom) setExpiredBannerTier(expiredFrom);
+      return checked;
     });
   };
 
   const logoutUser = () => {
     setUser(null);
+    setExpiredBannerTier(null);
     showToast(lang === 'en' ? 'Signed out of your account.' : 'با موفقیت از حساب کاربری خارج شدید.');
   };
 
   const unlockPurchase = (target: CheckoutTarget) => {
+    const nowIso = new Date().toISOString();
+    const durationDays: 30 | 90 = target.durationDays ?? 90;
+    const expiresIso = new Date(Date.now() + durationDays * DAY_MS).toISOString();
+    const buyerLabel =
+      user?.phoneOrEmail || (lang === 'en' ? 'Guest Account' : 'کاربر مهمان');
+
+    setSalesTransactions((prev) => [
+      {
+        id: `tx-${Date.now()}`,
+        dateIso: nowIso,
+        buyer: buyerLabel,
+        itemTitle: target.title,
+        kind: target.type,
+        amountToman: target.priceToman,
+        durationDays:
+          target.type === 'pro' || target.type === 'ultra' ? durationDays : undefined,
+      },
+      ...prev,
+    ]);
+
+    if (target.type === 'pro' || target.type === 'ultra') {
+      setExpiredBannerTier(null);
+      setManagedSubscribers((prev) => {
+        const existingIdx = prev.findIndex(
+          (s) => s.phoneOrEmail.toLowerCase() === buyerLabel.toLowerCase()
+        );
+        if (existingIdx >= 0) {
+          const updated = [...prev];
+          updated[existingIdx] = {
+            ...updated[existingIdx],
+            plan: target.type as 'pro' | 'ultra',
+            planStartedAt: nowIso,
+            planDurationDays: durationDays,
+            planExpiresAt: expiresIso,
+            totalSpentToman: updated[existingIdx].totalSpentToman + target.priceToman,
+          };
+          return updated;
+        }
+        return [
+          {
+            id: `sub-${Date.now()}`,
+            phoneOrEmail: buyerLabel,
+            fullName: user?.fullName || buyerLabel,
+            plan: target.type as 'pro' | 'ultra',
+            planStartedAt: nowIso,
+            planDurationDays: durationDays,
+            planExpiresAt: expiresIso,
+            totalSpentToman: target.priceToman,
+          },
+          ...prev,
+        ];
+      });
+    }
+
     setUser((prev) => {
       const base: UserAccount = prev ?? {
-        phoneOrEmail: lang === 'en' ? 'Guest Account' : 'کاربر مهمان',
+        phoneOrEmail: buyerLabel,
         fullName: lang === 'en' ? 'Verified User' : 'کاربر تاییدشده',
         plan: 'free',
         unlockedDocIds: [],
+        unlockedResumeIds: [],
+        unlockedToolExports: [],
+        freeToolExportsUsed: 0,
+        clientProfiles: [],
         savedDocs: [],
       };
       if (target.type === 'pro' || target.type === 'ultra') {
-        return { ...base, plan: target.type };
+        return {
+          ...base,
+          plan: target.type,
+          planStartedAt: nowIso,
+          planDurationDays: durationDays,
+          planExpiresAt: expiresIso,
+        };
+      }
+      if (target.type === 'single_resume') {
+        const current = base.unlockedResumeIds ?? [];
+        if (current.includes(target.id)) return base;
+        return { ...base, unlockedResumeIds: [...current, target.id] };
+      }
+      if (target.type === 'single_tool') {
+        const current = base.unlockedToolExports ?? [];
+        if (current.includes(target.id)) return base;
+        return { ...base, unlockedToolExports: [...current, target.id] };
       }
       if (base.unlockedDocIds.includes(target.id)) return base;
       return { ...base, unlockedDocIds: [...base.unlockedDocIds, target.id] };
     });
+  };
+
+  const registerIssuedTrackingRecord = (rec: TrackingRegistryRecord) => {
+    const cleanCode = normalizeDigits(rec.trackingCode).trim().toUpperCase();
+    if (!cleanCode) return;
+    const normalized: TrackingRegistryRecord = {
+      ...rec,
+      trackingCode: cleanCode,
+      issuedAtIso: rec.issuedAtIso || new Date().toISOString(),
+    };
+    try {
+      const existing = readStorage<TrackingRegistryRecord[]>(STORAGE_KEYS.trackingRegistry, []);
+      const filtered = existing.filter(
+        (item) => normalizeDigits(item.trackingCode).trim().toUpperCase() !== cleanCode
+      );
+      localStorage.setItem(
+        STORAGE_KEYS.trackingRegistry,
+        JSON.stringify([normalized, ...filtered].slice(0, 120))
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  const verifyTrackingCode = async (rawCode: string): Promise<TrackingRegistryRecord | null> => {
+    const target = normalizeDigits(rawCode).trim().toUpperCase();
+    if (!target) return null;
+
+    const matchUserDoc = (user?.savedDocs ?? []).find(
+      (d) => normalizeDigits(d.trackingCode).trim().toUpperCase() === target
+    );
+    if (matchUserDoc) {
+      return {
+        trackingCode: matchUserDoc.trackingCode,
+        title: matchUserDoc.title,
+        dateDisplay: matchUserDoc.dateLabel || matchUserDoc.createdAt,
+        party1Summary: matchUserDoc.values?.['party1Name'] || undefined,
+        party2Summary: matchUserDoc.values?.['party2Name'] || undefined,
+        issuedAtIso: matchUserDoc.savedAtIso || new Date().toISOString(),
+      };
+    }
+
+    const dbDocs = await getAllArchivedDocs();
+    const matchDb = dbDocs.find(
+      (d) => normalizeDigits(d.trackingCode).trim().toUpperCase() === target
+    );
+    if (matchDb) {
+      return {
+        trackingCode: matchDb.trackingCode,
+        title: matchDb.title,
+        dateDisplay: matchDb.dateLabel || matchDb.createdAt,
+        party1Summary: matchDb.values?.['party1Name'] || undefined,
+        party2Summary: matchDb.values?.['party2Name'] || undefined,
+        issuedAtIso: matchDb.savedAtIso || new Date().toISOString(),
+      };
+    }
+
+    const registry = readStorage<TrackingRegistryRecord[]>(STORAGE_KEYS.trackingRegistry, []);
+    const matchReg = registry.find(
+      (r) => normalizeDigits(r.trackingCode).trim().toUpperCase() === target
+    );
+    return matchReg ?? null;
+  };
+
+  const copyDeepLink = async (type: 'article' | 'template' | 'tool', id: string) => {
+    const url = buildDeskoDeepLink(type, id);
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+
+    const msgMap = {
+      article: lang === 'en' ? 'Article link copied!' : 'لینک این مقاله کپی شد!',
+      template: lang === 'en' ? 'Document link copied!' : 'لینک این سند کپی شد!',
+      tool: lang === 'en' ? 'Tool link copied!' : 'لینک این ابزارک کپی شد!',
+    };
+    showToast(copied ? msgMap[type] : url);
   };
 
   const saveDocumentToUser = (doc: SavedDocument) => {
@@ -686,6 +1219,16 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
       isPermanent: Boolean(doc.isPermanent),
     };
 
+    registerIssuedTrackingRecord({
+      trackingCode: enriched.trackingCode,
+      title: enriched.title,
+      dateDisplay: enriched.dateLabel || enriched.createdAt,
+      party1Summary: enriched.values?.['party1Name'] || undefined,
+      party2Summary: enriched.values?.['party2Name'] || undefined,
+      issuedAtIso: nowIso,
+    });
+
+    void putArchivedDoc(enriched);
     setUser((prev) => {
       const base: UserAccount = prev ?? {
         phoneOrEmail: lang === 'en' ? 'Local Device Account' : 'حساب محلی دستگاه',
@@ -697,29 +1240,33 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
       const existing = pruneExpiredDocs(base.savedDocs).filter(
         (d) => d.trackingCode !== enriched.trackingCode
       );
-      return { ...base, savedDocs: [enriched, ...existing].slice(0, 50) };
+      return { ...base, savedDocs: [enriched, ...existing].slice(0, 60) };
     });
 
     showToast(
       lang === 'en'
-        ? 'Document saved to My Saved Archive (auto-retained 7 days).'
-        : 'سند در بایگانی اسناد من ذخیره شد (ماندگاری خودکار ۷ روزه).'
+        ? 'Document saved to browser IndexedDB archive (auto-retained 7 days).'
+        : 'سند با امنیت در حافظه مرورگر ذخیره شد (ماندگاری خودکار ۷ روزه).'
     );
   };
 
   const toggleDocumentPermanent = (docId: string) => {
     setUser((prev) => {
       if (!prev) return prev;
+      const updated = prev.savedDocs.map((d) =>
+        d.id === docId ? { ...d, isPermanent: !d.isPermanent } : d
+      );
+      const changed = updated.find((d) => d.id === docId);
+      if (changed) void putArchivedDoc(changed);
       return {
         ...prev,
-        savedDocs: prev.savedDocs.map((d) =>
-          d.id === docId ? { ...d, isPermanent: !d.isPermanent } : d
-        ),
+        savedDocs: updated,
       };
     });
   };
 
   const deleteSavedDocument = (docId: string) => {
+    void deleteArchivedDoc(docId);
     setUser((prev) => {
       if (!prev) return prev;
       return {
@@ -731,6 +1278,7 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
   };
 
   const clearAllUserArchives = () => {
+    void clearArchivedDocs();
     setUser((prev) => (prev ? { ...prev, savedDocs: [] } : prev));
     showToast(lang === 'en' ? 'User document archive cleared.' : 'تمام اسناد بایگانی پاکسازی شد.');
   };
@@ -743,13 +1291,202 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
 
   const clearLoadedDraft = () => setLoadedDraft(null);
 
+  const hasActiveTier = (tier: 'pro' | 'ultra'): boolean => {
+    const { user: checked } = enforceSubscriptionExpiration(user);
+    if (!checked) return false;
+    if (tier === 'pro') return checked.plan === 'pro' || checked.plan === 'ultra';
+    return checked.plan === 'ultra';
+  };
+
   const isTemplateUnlocked = (templateId: string) => {
     const tpl = templates.find((t) => t.id === templateId);
     if (!tpl) return true;
     if (tpl.isFree || tpl.priceToman === 0) return true;
-    if (user?.plan === 'pro' || user?.plan === 'ultra') return true;
+    if (hasActiveTier('pro')) return true;
     if (user?.unlockedDocIds.includes(templateId)) return true;
     return false;
+  };
+
+  const canExportUtilityTool = (toolId: 'invoice' | 'receipt'): boolean => {
+    if (hasActiveTier('pro')) return true;
+    if (user?.unlockedToolExports?.includes(toolId)) return true;
+    return (user?.freeToolExportsUsed ?? 0) < 2;
+  };
+
+  const recordFreeToolExport = () => {
+    if (hasActiveTier('pro')) return;
+    setUser((prev) => {
+      const base: UserAccount = prev ?? {
+        phoneOrEmail: lang === 'en' ? 'Local Device Account' : 'حساب محلی دستگاه',
+        fullName: lang === 'en' ? 'DeskoPlus User' : 'کاربر دسکو پلاس',
+        plan: 'free',
+        unlockedDocIds: [],
+        freeToolExportsUsed: 0,
+        savedDocs: [],
+      };
+      return { ...base, freeToolExportsUsed: (base.freeToolExportsUsed ?? 0) + 1 };
+    });
+  };
+
+  const canExportResume = (resumeId: string, templateIsVip = false) => {
+    const { user: checked } = enforceSubscriptionExpiration(user);
+    const monthKey = getCurrentMonthKey();
+    const usedThisMonth =
+      checked?.monthlyResumeMonth === monthKey ? checked?.monthlyResumeCount ?? 0 : 0;
+
+    if (checked?.plan === 'ultra') {
+      return { allowed: true, remainingThisMonth: 999 };
+    }
+    if (checked?.unlockedResumeIds?.includes(resumeId)) {
+      return { allowed: true, remainingThisMonth: 999 };
+    }
+    if (templateIsVip) {
+      return {
+        allowed: false,
+        reason: 'vip_template' as const,
+        remainingThisMonth: Math.max(0, 3 - usedThisMonth),
+      };
+    }
+    if (checked?.plan === 'pro') {
+      const remaining = Math.max(0, 3 - usedThisMonth);
+      if (remaining > 0) {
+        return { allowed: true, remainingThisMonth: remaining };
+      }
+      return {
+        allowed: false,
+        reason: 'limit' as const,
+        remainingThisMonth: 0,
+      };
+    }
+    return {
+      allowed: false,
+      reason: 'free_watermark' as const,
+      remainingThisMonth: 0,
+    };
+  };
+
+  const recordResumeGeneration = (_resumeId?: string) => {
+    const monthKey = getCurrentMonthKey();
+    setUser((prev) => {
+      if (!prev) return prev;
+      const prevCount = prev.monthlyResumeMonth === monthKey ? prev.monthlyResumeCount ?? 0 : 0;
+      return {
+        ...prev,
+        monthlyResumeMonth: monthKey,
+        monthlyResumeCount: prevCount + 1,
+      };
+    });
+  };
+
+  const saveClientProfile = (profile: Omit<ClientProfileRecord, 'id' | 'updatedAtIso'>) => {
+    const entry: ClientProfileRecord = {
+      ...profile,
+      id: `client-${Date.now()}`,
+      updatedAtIso: new Date().toISOString(),
+    };
+    setUser((prev) => {
+      const base: UserAccount = prev ?? {
+        phoneOrEmail: lang === 'en' ? 'Local Device Account' : 'حساب محلی دستگاه',
+        fullName: lang === 'en' ? 'DeskoPlus User' : 'کاربر دسکو پلاس',
+        plan: 'free',
+        unlockedDocIds: [],
+        clientProfiles: [],
+        savedDocs: [],
+      };
+      return {
+        ...base,
+        clientProfiles: [entry, ...(base.clientProfiles ?? [])].slice(0, 40),
+      };
+    });
+    showToast(
+      lang === 'en'
+        ? 'Client profile saved to your Ultra Vault.'
+        : 'پروفایل مشتری در بانک اطلاعاتی ذخیره شد.'
+    );
+  };
+
+  const deleteClientProfile = (id: string) => {
+    setUser((prev) =>
+      prev
+        ? {
+            ...prev,
+            clientProfiles: (prev.clientProfiles ?? []).filter((c) => c.id !== id),
+          }
+        : prev
+    );
+  };
+
+  const updateSubscriberPlan = (
+    phoneOrEmail: string,
+    plan: 'free' | 'pro' | 'ultra',
+    durationDays: 30 | 90 = 90
+  ) => {
+    const nowIso = new Date().toISOString();
+    const expiresIso = new Date(Date.now() + durationDays * DAY_MS).toISOString();
+    setManagedSubscribers((prev) => {
+      const exists = prev.some(
+        (s) => s.phoneOrEmail.toLowerCase() === phoneOrEmail.toLowerCase()
+      );
+      if (exists) {
+        return prev.map((s) =>
+          s.phoneOrEmail.toLowerCase() === phoneOrEmail.toLowerCase()
+            ? {
+                ...s,
+                plan,
+                planStartedAt: nowIso,
+                planDurationDays: durationDays,
+                planExpiresAt: plan === 'free' ? nowIso : expiresIso,
+              }
+            : s
+        );
+      }
+      return [
+        {
+          id: `sub-${Date.now()}`,
+          phoneOrEmail,
+          fullName: phoneOrEmail,
+          plan,
+          planStartedAt: nowIso,
+          planDurationDays: durationDays,
+          planExpiresAt: plan === 'free' ? nowIso : expiresIso,
+          totalSpentToman: 0,
+        },
+        ...prev,
+      ];
+    });
+
+    setUser((prev) => {
+      if (!prev || prev.phoneOrEmail.toLowerCase() !== phoneOrEmail.toLowerCase()) {
+        return prev;
+      }
+      return {
+        ...prev,
+        plan,
+        planStartedAt: nowIso,
+        planDurationDays: durationDays,
+        planExpiresAt: plan === 'free' ? nowIso : expiresIso,
+      };
+    });
+  };
+
+  const simulateExpireCurrentUser = () => {
+    const pastIso = new Date(Date.now() - 60_000).toISOString();
+    setUser((prev) => {
+      if (!prev) return prev;
+      const expiredCheck = enforceSubscriptionExpiration({
+        ...prev,
+        planExpiresAt: pastIso,
+      });
+      if (expiredCheck.expiredFrom) {
+        setExpiredBannerTier(expiredCheck.expiredFrom);
+      }
+      return expiredCheck.user;
+    });
+    showToast(
+      lang === 'en'
+        ? 'Simulated subscription expiration & auto-downgraded to Free.'
+        : 'انقضای اشتراک شبیه‌سازی شد و پلن به رایگان تغییر یافت.'
+    );
   };
 
   const openTemplateInStudio = (templateId: string) => {
@@ -813,6 +1550,11 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
         setAdminOpen,
         isSupportOpen,
         setSupportOpen,
+        isTrackingVerifyOpen,
+        setTrackingVerifyOpen,
+        registerIssuedTrackingRecord,
+        verifyTrackingCode,
+        copyDeepLink,
         activeLegalModal,
         setActiveLegalModal,
         activeBlogPost,
@@ -827,6 +1569,19 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
         isPrintModalOpen,
         setPrintModalOpen,
         openPrintModalWithDoc,
+        hasActiveTier,
+        canExportUtilityTool,
+        recordFreeToolExport,
+        canExportResume,
+        recordResumeGeneration,
+        saveClientProfile,
+        deleteClientProfile,
+        expiredBannerTier,
+        dismissExpiredBanner: () => setExpiredBannerTier(null),
+        managedSubscribers,
+        salesTransactions,
+        updateSubscriberPlan,
+        simulateExpireCurrentUser,
         resetAllDemoData,
         toastMessage,
         showToast,

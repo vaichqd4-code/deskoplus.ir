@@ -4,12 +4,17 @@ import { useSanadino } from '../context/SanadinoContext';
 import {
   ContractTemplate,
   CustomPaperDimensions,
+  ExtraSignatureBox,
   ImageStampLayer,
   LetterheadStyle,
+  LineLayer,
   PaperOrientation,
   PaperSize,
   SheetPos,
+  SmartFramePreset,
+  SmartHeaderPreset,
   StampLayer,
+  WatermarkConfig,
 } from '../types/sanadino';
 import { formatLocaleDigits } from '../utils/numberToPersianWords';
 import { formatPaperSizeLabel } from '../utils/paperSizes';
@@ -39,6 +44,12 @@ interface FullscreenPreviewModalProps {
   mobileVerifiedParty2?: string;
   signaturesEnabled?: boolean;
   letterheadStyle?: LetterheadStyle;
+  smartHeaderPreset?: SmartHeaderPreset;
+  smartFramePreset?: SmartFramePreset;
+  watermarkConfig?: WatermarkConfig;
+  lineLayers?: LineLayer[];
+  extraSignatureBoxes?: ExtraSignatureBox[];
+  qrVerificationEnabled?: boolean;
   paperSize: PaperSize;
   orientation: PaperOrientation;
   customPaper: CustomPaperDimensions;
@@ -51,6 +62,9 @@ interface FullscreenPreviewModalProps {
   customStampPos?: SheetPos;
   stampLayers?: StampLayer[];
   imageStamps?: ImageStampLayer[];
+  showPartiesBox?: boolean;
+  showExtraWitnessBlock?: boolean;
+  extraWitnessLabel?: string;
 }
 
 export const FullscreenPreviewModal: React.FC<FullscreenPreviewModalProps> = ({
@@ -76,6 +90,12 @@ export const FullscreenPreviewModal: React.FC<FullscreenPreviewModalProps> = ({
   mobileVerifiedParty2,
   signaturesEnabled = false,
   letterheadStyle = 'classic',
+  smartHeaderPreset = 'none',
+  smartFramePreset = 'none',
+  watermarkConfig,
+  lineLayers = [],
+  extraSignatureBoxes = [],
+  qrVerificationEnabled = false,
   paperSize,
   orientation,
   customPaper,
@@ -88,6 +108,9 @@ export const FullscreenPreviewModal: React.FC<FullscreenPreviewModalProps> = ({
   customStampPos,
   stampLayers = [],
   imageStamps = [],
+  showPartiesBox = true,
+  showExtraWitnessBlock = false,
+  extraWitnessLabel,
 }) => {
   const { lang } = useSanadino();
   const isEn = lang === 'en';
@@ -202,6 +225,12 @@ export const FullscreenPreviewModal: React.FC<FullscreenPreviewModalProps> = ({
               mobileVerifiedParty2={mobileVerifiedParty2}
               signaturesEnabled={signaturesEnabled}
               letterheadStyle={letterheadStyle}
+              smartHeaderPreset={smartHeaderPreset}
+              smartFramePreset={smartFramePreset}
+              watermarkConfig={watermarkConfig}
+              lineLayers={lineLayers}
+              extraSignatureBoxes={extraSignatureBoxes}
+              qrVerificationEnabled={qrVerificationEnabled}
               paperSize={paperSize}
               orientation={orientation}
               customPaper={customPaper}
@@ -215,6 +244,9 @@ export const FullscreenPreviewModal: React.FC<FullscreenPreviewModalProps> = ({
               customStampPos={customStampPos}
               stampLayers={stampLayers}
               imageStamps={imageStamps}
+              showPartiesBox={showPartiesBox}
+              showExtraWitnessBlock={showExtraWitnessBlock}
+              extraWitnessLabel={extraWitnessLabel}
             />
           </ScaledPaperFrame>
         </div>

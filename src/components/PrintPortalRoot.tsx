@@ -41,6 +41,12 @@ export const PrintPortalRoot: React.FC = () => {
             mobileVerifiedParty2={printPortalState.mobileVerifiedParty2}
             signaturesEnabled={printPortalState.signaturesEnabled}
             letterheadStyle={printPortalState.letterheadStyle}
+            smartHeaderPreset={printPortalState.smartHeaderPreset}
+            smartFramePreset={printPortalState.smartFramePreset}
+            watermarkConfig={printPortalState.watermarkConfig}
+            lineLayers={printPortalState.lineLayers}
+            extraSignatureBoxes={printPortalState.extraSignatureBoxes}
+            qrVerificationEnabled={printPortalState.qrVerificationEnabled}
             paperSize={printPortalState.paperSize}
             orientation={printPortalState.orientation}
             customPaper={printPortalState.customPaper}
@@ -54,6 +60,9 @@ export const PrintPortalRoot: React.FC = () => {
             customStampPos={printPortalState.customStampPos}
             stampLayers={printPortalState.stampLayers}
             imageStamps={printPortalState.imageStamps}
+            showPartiesBox={printPortalState.showPartiesBox}
+            showExtraWitnessBlock={printPortalState.showExtraWitnessBlock}
+            extraWitnessLabel={printPortalState.extraWitnessLabel}
           />
         </div>
       ))}
@@ -331,6 +340,12 @@ export const PrintSettingsModal: React.FC = () => {
                   mobileVerifiedParty2={printPortalState.mobileVerifiedParty2}
                   signaturesEnabled={printPortalState.signaturesEnabled}
                   letterheadStyle={printPortalState.letterheadStyle}
+                  smartHeaderPreset={printPortalState.smartHeaderPreset}
+                  smartFramePreset={printPortalState.smartFramePreset}
+                  watermarkConfig={printPortalState.watermarkConfig}
+                  lineLayers={printPortalState.lineLayers}
+                  extraSignatureBoxes={printPortalState.extraSignatureBoxes}
+                  qrVerificationEnabled={printPortalState.qrVerificationEnabled}
                   paperSize={printPortalState.paperSize}
                   orientation={printPortalState.orientation}
                   customPaper={printPortalState.customPaper}
@@ -344,6 +359,9 @@ export const PrintSettingsModal: React.FC = () => {
                   customStampPos={printPortalState.customStampPos}
                   stampLayers={printPortalState.stampLayers}
                   imageStamps={printPortalState.imageStamps}
+                  showPartiesBox={printPortalState.showPartiesBox}
+                  showExtraWitnessBlock={printPortalState.showExtraWitnessBlock}
+                  extraWitnessLabel={printPortalState.extraWitnessLabel}
                 />
               </ScaledPaperFrame>
             </div>

@@ -24,21 +24,21 @@ export const Header: React.FC = () => {
       ? '✨ DeskoPlus: Instant contracts, invoices & official forms — Pro 3-month pass with code DESKO20 (20% off)!'
       : settings.announcementText;
 
-  const navItems =
+  const navItems: { label: string; anchor?: string; routeName?: 'resume_builder' }[] =
     lang === 'en'
       ? [
-          { label: 'Home', anchor: 'top' },
-          { label: 'Contract Studio', anchor: 'studio' },
+          { label: 'Contracts', anchor: 'studio' },
+          { label: 'Resume Builder', routeName: 'resume_builder' },
           { label: 'Utilities', anchor: 'utilities' },
           { label: 'Pricing', anchor: 'pricing' },
           { label: 'Blog', anchor: 'blog' },
         ]
       : [
-          { label: 'صفحه اصلی', anchor: 'top' },
-          { label: 'قراردادساز و اسناد', anchor: 'studio' },
-          { label: 'ابزارک‌های کاربردی', anchor: 'utilities' },
-          { label: 'پلن‌های اشتراک', anchor: 'pricing' },
-          { label: 'وبلاگ آموزشی', anchor: 'blog' },
+          { label: 'قراردادساز', anchor: 'studio' },
+          { label: 'رزومه‌ساز', routeName: 'resume_builder' },
+          { label: 'ابزارک‌ها', anchor: 'utilities' },
+          { label: 'تعرفه‌ها', anchor: 'pricing' },
+          { label: 'وبلاگ', anchor: 'blog' },
         ];
 
   const handlePromoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -76,17 +76,17 @@ export const Header: React.FC = () => {
 
       {/* Main Sticky Airy Liquid Glass Navigation */}
       <header className="liquid-glass border-b border-slate-200/75 dark:border-[#1E3A6E]/55">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2.5 sm:gap-4">
           {/* Start Zone: 3-Line Menu Trigger + DeskoPlus Circular Logo + Wordmark */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label={lang === 'en' ? 'Open main menu' : 'باز کردن منوی اصلی'}
               data-testid="drawer-trigger"
-              className="w-11 h-11 rounded-xl flex items-center justify-center border border-slate-200/80 dark:border-slate-700/80 bg-white/80 dark:bg-[#131A29]/85 text-[#0F1E3D] dark:text-slate-100 hover:border-[#0F1E3D] transition-colors cursor-pointer"
+              className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center border border-slate-200/80 dark:border-slate-700/80 bg-white/80 dark:bg-[#131A29]/85 text-[#0F1E3D] dark:text-slate-100 hover:border-[#0F1E3D] transition-colors shrink-0 cursor-pointer"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
 
             <a
@@ -95,10 +95,10 @@ export const Header: React.FC = () => {
                 e.preventDefault();
                 navigateTo({ name: 'home' }, 'top');
               }}
-              className="flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F1E3D] rounded-xl"
+              className="flex items-center gap-2 sm:gap-2.5 whitespace-nowrap min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F1E3D] rounded-xl"
             >
               <BrandLogoSlot size="md" />
-              <span className="text-lg sm:text-xl font-extrabold tracking-tight text-[#0F1E3D] dark:text-white">
+              <span className="text-base sm:text-xl font-extrabold tracking-tight text-[#0F1E3D] dark:text-white truncate">
                 {brandName}
               </span>
             </a>
@@ -111,11 +111,15 @@ export const Header: React.FC = () => {
           >
             {navItems.map((item) => (
               <a
-                key={item.anchor}
-                href={`#${item.anchor}`}
+                key={item.label}
+                href={item.routeName ? '#resume-builder' : `#${item.anchor}`}
                 onClick={(e) => {
                   e.preventDefault();
-                  navigateTo({ name: 'home' }, item.anchor);
+                  if (item.routeName === 'resume_builder') {
+                    navigateTo({ name: 'resume_builder' });
+                  } else if (item.anchor) {
+                    navigateTo({ name: 'home' }, item.anchor);
+                  }
                 }}
                 className="whitespace-nowrap shrink-0 py-1 hover:text-[#0F1E3D] dark:hover:text-white border-b-2 border-transparent hover:border-[#0F1E3D] dark:hover:border-slate-200 transition-colors"
               >
@@ -125,13 +129,13 @@ export const Header: React.FC = () => {
           </nav>
 
           {/* End Zone: Support Icon + Sign In / User Account with Living Pro/Ultra Crown */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setSupportOpen(true)}
               aria-label={lang === 'en' ? 'Quick support' : 'پشتیبانی سریع'}
               title={lang === 'en' ? 'Support' : 'پشتیبانی'}
-              className="w-11 h-11 rounded-xl flex items-center justify-center border border-slate-200/80 dark:border-slate-700/80 bg-white/85 dark:bg-[#131A29]/85 text-[#0F1E3D] dark:text-slate-200 hover:border-[#0F1E3D] transition-colors cursor-pointer"
+              className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center border border-slate-200/80 dark:border-slate-700/80 bg-white/85 dark:bg-[#131A29]/85 text-[#0F1E3D] dark:text-slate-200 hover:border-[#0F1E3D] transition-colors shrink-0 cursor-pointer"
             >
               <HeadphonesIcon className="w-4 h-4" />
             </button>
@@ -139,7 +143,7 @@ export const Header: React.FC = () => {
             <button
               type="button"
               onClick={() => setAuthOpen(true)}
-              className="btn-navy-tactile text-white text-xs sm:text-sm font-semibold px-3.5 sm:px-4 h-11 rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              className="btn-navy-tactile text-white text-xs sm:text-sm font-semibold px-2.5 sm:px-4 h-9 sm:h-11 rounded-xl flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
               {user ? (
                 <>

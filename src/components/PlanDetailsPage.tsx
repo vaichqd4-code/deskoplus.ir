@@ -9,13 +9,14 @@ import {
 } from 'lucide-react';
 import { useSanadino } from '../context/SanadinoContext';
 import { localizePlan } from '../data/translations';
-import { formatNumberWithCommas } from '../utils/numberToPersianWords';
+import { formatNumberWithCommas, toPersianDigits } from '../utils/numberToPersianWords';
 import { CrownBadge } from './CrownBadge';
 
 export const PlanDetailsPage: React.FC<{ planId: 'pro' | 'ultra' }> = ({ planId }) => {
   const { lang, plans, navigateTo, setCheckoutTarget, user } = useSanadino();
   const isEn = lang === 'en';
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [billingDuration, setBillingDuration] = useState<30 | 90>(90);
 
   const rawPlan = plans.find((p) => p.id === planId) ?? plans[0];
   const plan = localizePlan(rawPlan, lang);
@@ -23,30 +24,40 @@ export const PlanDetailsPage: React.FC<{ planId: 'pro' | 'ultra' }> = ({ planId 
   const otherPlan = otherPlanRaw ? localizePlan(otherPlanRaw, lang) : null;
 
   const isActive = user?.plan === plan.id;
+  const displayPrice =
+    billingDuration === 30
+      ? Math.round((plan.priceToman * 0.45) / 1000) * 1000
+      : plan.priceToman;
+  const displayOriginalPrice =
+    billingDuration === 30
+      ? Math.round((plan.originalPriceToman * 0.45) / 1000) * 1000
+      : plan.originalPriceToman;
 
   const comparisonRows = isEn
     ? [
-        { label: 'Duration & Validity', single: '1 Document', pro: '3 Months', ultra: '3 Months' },
+        { label: 'Duration Options & Auto-Expiry', single: '1 Document', pro: '30 or 90 Days', ultra: '30 or 90 Days' },
         { label: 'Watermark-Free PDF / PNG / Layered .docx', single: '1 Export', pro: 'Unlimited', ultra: 'Unlimited' },
-        { label: '27+ Specialized Contract & Notice Templates', single: 'Single Paid', pro: 'Unlimited', ultra: 'Unlimited + VIP' },
-        { label: '30+ Ready Stamps & Custom Gallery Image Layer', single: '8 Free Stamps', pro: '19 Pro Stamps', ultra: '30+ All Stamps + Gallery Seal' },
+        { label: 'Pro ATS Resume Builder & Branding', single: '99,000 T / Resume', pro: '3/mo · Subtle Credit', ultra: 'Unlimited · 8 VIP · ZERO Branding' },
+        { label: 'AI Legal Assistant & AI Resume Polisher', single: '—', pro: '—', ultra: 'Full Gemini AI Access' },
+        { label: 'Stamps, Color Wheel, 3-Mode Watermark & QR', single: 'Basic Stamps', pro: 'Pro Stamps + Watermark', ultra: 'All Stamps + Gallery Seal + QR' },
+        { label: 'Client Profiles Vault & Quick Autofill', single: '—', pro: '—', ultra: 'Unlimited Saved Clients' },
         { label: 'Remote Party 2 Online Signing Link', single: 'Included', pro: 'Unlimited', ultra: 'Unlimited' },
-        { label: 'Direct Phone & Telegram Support', single: 'Standard', pro: 'Fast Track', ultra: 'VIP Priority Desk' },
       ]
     : [
-        { label: 'مدت اعتبار و دسترسی', single: 'فقط ۱ سند', pro: '۳ ماه کامل', ultra: '۳ ماه کامل' },
+        { label: 'بازه زمانی و تمدید خودکار بدون کسر وجه', single: 'فقط ۱ سند', pro: '۳۰ یا ۹۰ روزه', ultra: '۳۰ یا ۹۰ روزه' },
         { label: 'خروجی بدون واترمارک Word لایه‌باز / PDF / PNG', single: '۱ بار', pro: 'نامحدود', ultra: 'نامحدود' },
-        { label: '۲۷+ قالب تخصصی حقوقی، ملکی و شرکتی', single: 'خرید تکی', pro: 'نامحدود', ultra: 'نامحدود + ویژه' },
-        { label: '۳۰+ مهر آماده، مهر متنی دلخواه و لایه تصویر گالری', single: '۸ مهر رایگان', pro: '۱۹ مهر پرو', ultra: 'همه ۳۰+ مهر + مهر تصویر گالری' },
+        { label: 'رزومه‌ساز پیشرفته و ۸ قالب رنگی VIP', single: '۹۹,۰۰۰ ت / تک‌رزومه', pro: '۳ رزومه ماهانه + ذکر نام کوچک', ultra: 'نامحدود · ۸ قالب VIP · بدون برندینگ' },
+        { label: 'دستیار هوشمند حقوقی AI و بهینه‌ساز متن رزومه', single: 'ندارد', pro: 'ندارد', ultra: 'فعال و نامحدود' },
+        { label: 'مهرها با چرخه رنگ، واترمارک ۳ حالته و QR اصالت', single: 'مهرهای پایه', pro: 'مهر پرو + واترمارک', ultra: 'همه مهرها + مهر گالری + QR' },
+        { label: 'بانک اطلاعات مشتریان و پرکردن خودکار طرف دوم', single: 'ندارد', pro: 'ندارد', ultra: 'ذخیره نامحدود پروفایل مشتری' },
         { label: 'ارسال لینک امضای آنلاین به طرف دوم', single: 'دارد', pro: 'نامحدود', ultra: 'نامحدود' },
-        { label: 'پشتیبانی تلفنی و تلگرام', single: 'عادی', pro: 'سریع', ultra: 'اولویت VIP' },
       ];
 
   const faqs = isEn
     ? [
         {
           q: 'Is the 3-month subscription automatically renewed?',
-          a: 'No. DeskoPlus 3-month passes are one-time payments with zero surprise auto-debits. You only renew if you choose to.',
+          a: 'No. DeskoPlus 30-day and 90-day passes are one-time payments with zero surprise auto-debits. You only renew if you choose to.',
         },
         {
           q: 'Can I save my documents longer than 7 days?',
@@ -59,8 +70,8 @@ export const PlanDetailsPage: React.FC<{ planId: 'pro' | 'ultra' }> = ({ planId 
       ]
     : [
         {
-          q: 'آیا اشتراک ۳ ماهه پس از پایان به‌صورت خودکار تمدید و کسر وجه می‌شود؟',
-          a: 'خیر. تمامی اشتراک‌های دسکو پلاس پرداخت یک‌باره ۳ ماهه هستند و بدون اجازه شما هیچ مبلغی برداشت نمی‌شود.',
+          q: 'آیا اشتراک ۳۰ یا ۹۰ روزه پس از پایان به‌صورت خودکار تمدید و کسر وجه می‌شود؟',
+          a: 'خیر. تمامی اشتراک‌های دسکو پلاس پرداخت یک‌باره هستند و پس از اتمام دوره بدون کسر وجه خودکار به حالت رایگان بازمی‌گردند.',
         },
         {
           q: 'اسناد تنظیم‌شده تا چه زمانی در بایگانی باقی می‌مانند؟',
@@ -110,10 +121,17 @@ export const PlanDetailsPage: React.FC<{ planId: 'pro' | 'ultra' }> = ({ planId 
         >
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2 max-w-xl">
-              <span className="inline-flex items-center gap-2 text-xs font-bold text-blue-700 dark:text-sky-300">
+              <span className="inline-flex items-center gap-2 text-xs font-extrabold text-blue-700 dark:text-sky-300">
                 <CrownBadge plan={plan.id} size="md" variant="icon" />
                 <span>
-                  {plan.durationLabel} · {plan.badgeText}
+                  {billingDuration === 30
+                    ? isEn
+                      ? '30-Day Pass'
+                      : 'اشتراک ۳۰ روزه'
+                    : isEn
+                      ? '3-Month Pass (90 Days)'
+                      : 'اشتراک سه‌ماهه (۹۰ روزه)'}{' '}
+                  · {plan.badgeText}
                 </span>
               </span>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
@@ -124,18 +142,45 @@ export const PlanDetailsPage: React.FC<{ planId: 'pro' | 'ultra' }> = ({ planId 
               </p>
             </div>
 
-            <div className="rounded-2xl bg-slate-50 dark:bg-[#131B2E] border border-slate-200 dark:border-slate-700 p-5 min-w-[240px] space-y-3">
+            <div className="rounded-2xl bg-slate-50 dark:bg-[#131B2E] border border-slate-200 dark:border-slate-700 p-5 min-w-[260px] space-y-3">
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-[#0D1322]">
+                <button
+                  type="button"
+                  onClick={() => setBillingDuration(30)}
+                  className={`min-h-[34px] rounded-lg text-xs font-bold cursor-pointer ${
+                    billingDuration === 30
+                      ? 'bg-[#0F1E3D] text-white'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {isEn ? '30 Days' : '۳۰ روزه'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBillingDuration(90)}
+                  className={`min-h-[34px] rounded-lg text-xs font-bold cursor-pointer ${
+                    billingDuration === 90
+                      ? 'bg-[#0F1E3D] text-white'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {isEn ? '90 Days' : '۹۰ روزه'}
+                </button>
+              </div>
+
               <div className="flex items-baseline gap-2 tabular-nums">
                 <span className="text-3xl font-extrabold text-[#0F1E3D] dark:text-white">
-                  {formatNumberWithCommas(plan.priceToman, !isEn)}
+                  {formatNumberWithCommas(displayPrice, !isEn)}
                 </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {isEn ? 'Toman' : 'تومان'}
+                <span className="text-xs font-bold text-[#0F1E3D] dark:text-sky-300">
+                  {isEn
+                    ? `Toman / ${billingDuration}d`
+                    : `تومان / ${toPersianDigits(billingDuration)} روز`}
                 </span>
               </div>
-              {plan.originalPriceToman > plan.priceToman && (
+              {displayOriginalPrice > displayPrice && (
                 <p className="text-xs line-through text-slate-400 tabular-nums">
-                  {formatNumberWithCommas(plan.originalPriceToman, !isEn)}{' '}
+                  {formatNumberWithCommas(displayOriginalPrice, !isEn)}{' '}
                   {isEn ? 'Toman' : 'تومان'}
                 </p>
               )}
@@ -146,8 +191,17 @@ export const PlanDetailsPage: React.FC<{ planId: 'pro' | 'ultra' }> = ({ planId 
                   setCheckoutTarget({
                     type: plan.id,
                     id: plan.id,
-                    title: `${plan.name} (${plan.durationLabel})`,
-                    priceToman: plan.priceToman,
+                    title: `${plan.name} (${
+                      billingDuration === 30
+                        ? isEn
+                          ? '30 Days'
+                          : '۳۰ روزه'
+                        : isEn
+                          ? '90 Days'
+                          : '۹۰ روزه'
+                    })`,
+                    priceToman: displayPrice,
+                    durationDays: billingDuration,
                   })
                 }
                 className="btn-navy-tactile w-full py-3.5 px-5 rounded-xl text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
