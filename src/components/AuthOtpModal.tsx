@@ -316,27 +316,25 @@ export const AuthOtpModal: React.FC = () => {
               <div>
                 <label
                   htmlFor="auth-contact-input"
-                  className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5"
+                  className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5"
                 >
-                  {isEn ? 'Mobile Number' : 'شماره موبایل'}
+                  <Phone className="w-3.5 h-3.5 text-[#0F1E3D] dark:text-blue-300 shrink-0" />
+                  <span>{isEn ? 'Mobile Number' : 'شماره موبایل'}</span>
                 </label>
-                <div className="relative">
-                  <input
-                    id="auth-contact-input"
-                    type="tel"
-                    inputMode="tel"
-                    dir="ltr"
-                    maxLength={13}
-                    value={contact}
-                    onChange={(e) => {
-                      setContact(e.target.value);
-                      if (contactError) setContactError('');
-                    }}
-                    placeholder="09121234567"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] ps-3.5 pe-10 py-3 text-sm text-slate-900 dark:text-white tabular-nums focus:outline-none focus:border-[#0F1E3D]"
-                  />
-                  <Phone className="w-4 h-4 text-slate-400 absolute end-3 top-3.5" />
-                </div>
+                <input
+                  id="auth-contact-input"
+                  type="tel"
+                  inputMode="tel"
+                  dir="ltr"
+                  maxLength={13}
+                  value={contact}
+                  onChange={(e) => {
+                    setContact(e.target.value);
+                    if (contactError) setContactError('');
+                  }}
+                  placeholder="09121234567"
+                  className="w-full min-h-[46px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-4 py-3 text-sm text-left text-slate-900 dark:text-white tabular-nums focus:outline-none focus:border-[#0F1E3D] focus:ring-2 focus:ring-[#0F1E3D]/15"
+                />
                 {contactError && (
                   <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5">{contactError}</p>
                 )}

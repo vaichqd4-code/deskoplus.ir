@@ -427,9 +427,10 @@
   }
 }
 
-/* Dedicated Unscaled Print Portal Root */
+/* Dedicated Unscaled Print Portal Roots */
 #print-portal-root,
-#resume-print-portal {
+#resume-print-portal,
+#utility-print-portal {
   display: none;
 }
 
@@ -448,8 +449,11 @@
     display: none !important;
   }
 
-  #print-portal-root,
-  #resume-print-portal {
+  /* Mutual exclusion so only the intended document prints */
+  html[data-active-print-portal='contract'] #print-portal-root,
+  html[data-active-print-portal='resume'] #resume-print-portal,
+  html[data-active-print-portal='utility'] #utility-print-portal,
+  html:not([data-active-print-portal]) #print-portal-root {
     display: block !important;
     position: static !important;
     width: 100% !important;
@@ -457,6 +461,15 @@
     padding: 0 !important;
     background: #ffffff !important;
     color: #0f172a !important;
+  }
+
+  html[data-active-print-portal='contract'] #resume-print-portal,
+  html[data-active-print-portal='contract'] #utility-print-portal,
+  html[data-active-print-portal='resume'] #print-portal-root,
+  html[data-active-print-portal='resume'] #utility-print-portal,
+  html[data-active-print-portal='utility'] #print-portal-root,
+  html[data-active-print-portal='utility'] #resume-print-portal {
+    display: none !important;
   }
 
   #print-portal-root .print-copy-page {

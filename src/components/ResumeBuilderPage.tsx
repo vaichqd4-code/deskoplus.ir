@@ -11,11 +11,13 @@ import {
   Eye,
   FileDown,
   FileImage,
+  FileText,
   FolderKanban,
   Gauge,
   GraduationCap,
   ImagePlus,
   LayoutTemplate,
+  Loader2,
   Lock,
   Minus,
   MousePointerClick,
@@ -48,6 +50,7 @@ import {
   downloadElementAsJpg,
   downloadElementAsPdf,
   downloadElementAsPng,
+  downloadResumeAsDocx,
 } from '../utils/exporters';
 import { toPersianDigits } from '../utils/numberToPersianWords';
 import { getEffectivePaperDimensionsMm } from '../utils/paperSizes';
@@ -72,6 +75,8 @@ export const ResumeBuilderPage: React.FC = () => {
 
   const isEn = lang === 'en';
   const previewSheetRef = useRef<HTMLDivElement | null>(null);
+  const editorColumnRef = useRef<HTMLDivElement | null>(null);
+  const previewColumnRef = useRef<HTMLDivElement | null>(null);
 
   const [resume, setResume] = useState<ResumeData>(() => {
     try {
@@ -93,8 +98,21 @@ export const ResumeBuilderPage: React.FC = () => {
   const [manualEditMode, setManualEditMode] = useState(false);
   const [skillInput, setSkillInput] = useState('');
   const [langInput, setLangInput] = useState('');
-  const [isExporting, setIsExporting] = useState<'pdf' | 'jpg' | 'png' | null>(null);
+  const [isExporting, setIsExporting] = useState<'pdf' | 'jpg' | 'png' | 'docx' | null>(null);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [printFallbackOpen, setPrintFallbackOpen] = useState(false);
   const [aiSectionTarget, setAiSectionTarget] = useState<'summary' | 'experience'>('summary');
+
+  useEffect(() => {
+    const onAfterPrint = () => {
+      setIsPrinting(false);
+      if (document.documentElement.dataset.activePrintPortal === 'resume') {
+        delete document.documentElement.dataset.activePrintPortal;
+      }
+    };
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => window.removeEventListener('afterprint', onAfterPrint);
+  }, []);
 
   useEffect(() => {
     try {
@@ -347,7 +365,13 @@ export const ResumeBuilderPage: React.FC = () => {
         previewSheetRef.current,
         `${resume.fullName || 'resume'}-deskoplus`,
         resume.paperSize,
-        resume.orientation
+        resume.orientation,
+        undefined,
+        false,
+        {
+          paperSize: resume.paperSize,
+          orientation: resume.orientation,
+        }
       );
       recordResumeGeneration(resume.id);
       showToast(
@@ -373,15 +397,23 @@ export const ResumeBuilderPage: React.FC = () => {
     setManualEditMode(false);
     setIsExporting(format);
     try {
+      const captureOpts = {
+        paperSize: resume.paperSize,
+        orientation: resume.orientation,
+      };
       if (format === 'jpg') {
         await downloadElementAsJpg(
           previewSheetRef.current,
-          `${resume.fullName || 'resume'}-deskoplus`
+          `${resume.fullName || 'resume'}-deskoplus`,
+          false,
+          captureOpts
         );
       } else {
         await downloadElementAsPng(
           previewSheetRef.current,
-          `${resume.fullName || 'resume'}-deskoplus`
+          `${resume.fullName || 'resume'}-deskoplus`,
+          false,
+          captureOpts
         );
       }
       recordResumeGeneration(resume.id);
@@ -397,6 +429,34 @@ export const ResumeBuilderPage: React.FC = () => {
     }
   };
 
+  const handleExportDocx = async () => {
+    if (!exportAccess.allowed) {
+      handlePromptUpgradeOrSingleUnlock();
+      return;
+    }
+    setManualEditMode(false);
+    setIsExporting('docx');
+    try {
+      await downloadResumeAsDocx(
+        resume,
+        `${resume.fullName || 'resume'}-deskoplus`,
+        !isUltra
+      );
+      recordResumeGeneration(resume.id);
+      showToast(
+        isEn
+          ? 'Editable Word (.docx) resume downloaded!'
+          : 'فایل Word (.docx) لایه‌باز رزومه با چیدمان راست‌به‌چپ دانلود شد!'
+      );
+    } catch {
+      showToast(
+        isEn ? 'Could not generate Word (.docx) file.' : 'خطا در تولید فایل Word (.docx).'
+      );
+    } finally {
+      setIsExporting(null);
+    }
+  };
+
   const handlePrintResume = () => {
     if (!exportAccess.allowed) {
       handlePromptUpgradeOrSingleUnlock();
@@ -404,6 +464,9 @@ export const ResumeBuilderPage: React.FC = () => {
     }
     setManualEditMode(false);
     setPrintPortalState(null);
+    setIsPrinting(true);
+    document.documentElement.dataset.activePrintPortal = 'resume';
+
     const { widthMm, heightMm } = getEffectivePaperDimensionsMm(
       resume.paperSize,
       resume.orientation
@@ -418,9 +481,45 @@ export const ResumeBuilderPage: React.FC = () => {
     const orientToken = resume.orientation === 'landscape' ? ' landscape' : '';
     styleEl.textContent = `@media print { @page { size: ${widthMm}mm ${heightMm}mm${orientToken}; margin: 5mm; } }`;
     recordResumeGeneration(resume.id);
-    setTimeout(() => {
-      window.print();
-    }, 80);
+
+    const runPrint = async () => {
+      try {
+        if (document.fonts && typeof document.fonts.ready?.then === 'function') {
+          await Promise.race([
+            document.fonts.ready,
+            new Promise<void>((r) => window.setTimeout(r, 400)),
+          ]);
+        }
+      } catch {
+        // ignore font wait errors
+      }
+      await new Promise<void>((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => window.setTimeout(r, 90)))
+      );
+      try {
+        window.print();
+        showToast(
+          isEn
+            ? 'System print dialog sent. If no printer is attached, choose Save as PDF.'
+            : 'دستور چاپ سیستمی ارسال شد؛ در صورت نبود پرینتر گزینه Save as PDF را انتخاب کنید.'
+        );
+      } catch {
+        showToast(
+          isEn
+            ? 'Direct print dialog was blocked in this frame — download the Print-Ready PDF below.'
+            : 'پنجره چاپ مستقیم در این پیش‌نمایش محدود است؛ فایل PDF آماده چاپ را مستقیماً دانلود کنید.'
+        );
+      } finally {
+        setPrintFallbackOpen(true);
+        window.setTimeout(() => {
+          setIsPrinting(false);
+          if (document.documentElement.dataset.activePrintPortal === 'resume') {
+            delete document.documentElement.dataset.activePrintPortal;
+          }
+        }, 1600);
+      }
+    };
+    void runPrint();
   };
 
   const NextIcon = isEn ? ArrowRight : ArrowLeft;
@@ -479,7 +578,9 @@ export const ResumeBuilderPage: React.FC = () => {
             disabled={isExporting !== null}
             className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F1E3D] hover:bg-[#183163] text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer disabled:opacity-60"
           >
-            {exportAccess.allowed ? (
+            {isExporting === 'pdf' ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : exportAccess.allowed ? (
               <FileDown className="w-4 h-4" />
             ) : (
               <Lock className="w-4 h-4 text-amber-300" />
@@ -487,8 +588,8 @@ export const ResumeBuilderPage: React.FC = () => {
             <span>
               {isExporting === 'pdf'
                 ? isEn
-                  ? 'Exporting...'
-                  : 'در حال ساخت PDF...'
+                  ? 'Preparing file...'
+                  : 'در حال آماده‌سازی فایل...'
                 : exportAccess.allowed
                   ? isEn
                     ? 'Download PDF'
@@ -502,10 +603,24 @@ export const ResumeBuilderPage: React.FC = () => {
           <button
             type="button"
             onClick={handlePrintResume}
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] text-slate-800 dark:text-slate-100 hover:border-[#0F1E3D] text-xs sm:text-sm font-bold cursor-pointer"
+            disabled={isPrinting}
+            data-testid="resume-top-print-btn"
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] text-slate-800 dark:text-slate-100 hover:border-[#0F1E3D] text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-70"
           >
-            <Printer className="w-4 h-4" />
-            <span>{isEn ? `Print ${resume.paperSize}` : `چاپ ${resume.paperSize}`}</span>
+            {isPrinting ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#0F1E3D] dark:text-sky-400" />
+            ) : (
+              <Printer className="w-4 h-4" />
+            )}
+            <span>
+              {isPrinting
+                ? isEn
+                  ? 'Preparing Print...'
+                  : 'در حال آماده‌سازی چاپ...'
+                : isEn
+                  ? `Print ${resume.paperSize}`
+                  : `چاپ ${resume.paperSize}`}
+            </span>
           </button>
         </div>
       </div>
@@ -539,38 +654,97 @@ export const ResumeBuilderPage: React.FC = () => {
         })}
       </nav>
 
-      {/* Mobile Edit / Preview Switcher */}
-      <div className="lg:hidden grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-200/70 dark:bg-[#131A29]">
+      {/* Permanently Sticky Top Settings & Sheet Preview Switcher */}
+      <div
+        data-testid="resume-sticky-action-bar"
+        style={{ top: 'var(--desko-header-height, 56px)' }}
+        className="sticky z-40 grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 bg-white/95 dark:bg-[#0D1322]/95 backdrop-blur-md shadow-sm"
+      >
         <button
           type="button"
-          onClick={() => setMobileTab('edit')}
-          className={`min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-xs font-bold cursor-pointer ${
+          data-testid="sticky-settings-btn"
+          onClick={() => {
+            setMobileTab('edit');
+            window.setTimeout(() => {
+              editorColumnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 30);
+          }}
+          className={`min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
             mobileTab === 'edit'
-              ? 'bg-white dark:bg-[#1E293B] text-[#0F1E3D] dark:text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-400'
+              ? 'bg-[#0F1E3D] text-white shadow-xs'
+              : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
           }`}
         >
-          <PenLine className="w-4 h-4" />
-          <span>{isEn ? 'Edit Step' : 'تنظیمات مرحله'}</span>
+          <PenLine className="w-4 h-4 shrink-0" />
+          <span>{isEn ? 'Settings' : 'تنظیمات'}</span>
         </button>
         <button
           type="button"
-          onClick={() => setMobileTab('preview')}
-          className={`min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-xs font-bold cursor-pointer ${
+          data-testid="sticky-preview-btn"
+          onClick={() => {
+            setMobileTab('preview');
+            window.setTimeout(() => {
+              previewColumnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 30);
+          }}
+          className={`min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
             mobileTab === 'preview'
-              ? 'bg-white dark:bg-[#1E293B] text-[#0F1E3D] dark:text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-400'
+              ? 'bg-[#0F1E3D] text-white shadow-xs'
+              : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
           }`}
         >
-          <Eye className="w-4 h-4" />
-          <span>{isEn ? 'Live Preview' : 'پیش‌نمایش برگه'}</span>
+          <Eye className="w-4 h-4 shrink-0" />
+          <span>{isEn ? 'Sheet Preview' : 'پیش‌نمایش برگه'}</span>
         </button>
       </div>
+
+      {printFallbackOpen && (
+        <div
+          data-testid="resume-print-fallback-banner"
+          className="rounded-2xl border border-sky-300 dark:border-sky-800 bg-sky-50/90 dark:bg-sky-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <div className="space-y-0.5 text-slate-800 dark:text-slate-100">
+            <p className="font-extrabold">
+              {isEn
+                ? 'No printer detected or embedded preview blocked native print?'
+                : 'اگر پرینتر متصل نیست یا پنجره چاپ در مرورگر باز نشد:'}
+            </p>
+            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+              {isEn
+                ? 'Click Save Print-Ready PDF below, or use Ctrl+P (Desktop) / Share -> Print -> Save as PDF (Mobile).'
+                : 'می‌توانید همین الان PDF آماده چاپ را مستقیم ذخیره کنید یا در مرورگر از Ctrl+P (ویندوز/مک) یا دکمه Share ← Print (موبایل) استفاده نمایید.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              disabled={isExporting !== null}
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0F1E3D] hover:bg-[#183163] text-white font-bold cursor-pointer"
+            >
+              {isExporting === 'pdf' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              <span>{isEn ? 'Save Print-Ready PDF' : 'دانلود PDF آماده چاپ'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPrintFallbackOpen(false)}
+              className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold cursor-pointer"
+            >
+              {isEn ? 'Dismiss' : 'بستن'}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* WIZARD EDITOR COLUMN */}
         <div
-          className={`lg:col-span-5 space-y-4 ${
+          ref={editorColumnRef}
+          className={`lg:col-span-5 min-w-0 space-y-4 scroll-mt-28 ${
             mobileTab === 'preview' ? 'hidden lg:block' : 'block'
           }`}
         >
@@ -823,12 +997,13 @@ export const ResumeBuilderPage: React.FC = () => {
                     className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-xs sm:text-sm text-slate-900 dark:text-white"
                   />
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="tel"
                     dir="ltr"
                     value={resume.phone}
                     onChange={(e) => setResume((p) => ({ ...p, phone: e.target.value }))}
                     placeholder={isEn ? 'Phone Number' : 'شماره تماس'}
-                    className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-xs sm:text-sm text-slate-900 dark:text-white"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-xs sm:text-sm text-left tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
                   />
                   <input
                     type="email"
@@ -836,14 +1011,14 @@ export const ResumeBuilderPage: React.FC = () => {
                     value={resume.email}
                     onChange={(e) => setResume((p) => ({ ...p, email: e.target.value }))}
                     placeholder={isEn ? 'Email Address' : 'ایمیل معتبر'}
-                    className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-xs sm:text-sm text-slate-900 dark:text-white"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-xs sm:text-sm text-left text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
                   />
                   <input
                     type="text"
                     value={resume.location}
                     onChange={(e) => setResume((p) => ({ ...p, location: e.target.value }))}
                     placeholder={isEn ? 'City / Country' : 'شهر و موقعیت مکانی'}
-                    className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-xs sm:text-sm text-slate-900 dark:text-white"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
                   />
                   <input
                     type="text"
@@ -851,7 +1026,7 @@ export const ResumeBuilderPage: React.FC = () => {
                     value={resume.website}
                     onChange={(e) => setResume((p) => ({ ...p, website: e.target.value }))}
                     placeholder={isEn ? 'LinkedIn / Website' : 'لینکدین یا وب‌سایت'}
-                    className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-xs sm:text-sm text-slate-900 dark:text-white"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-xs sm:text-sm text-left text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
                   />
                 </div>
 
@@ -861,7 +1036,7 @@ export const ResumeBuilderPage: React.FC = () => {
                   value={resume.portfolioUrl}
                   onChange={(e) => setResume((p) => ({ ...p, portfolioUrl: e.target.value }))}
                   placeholder={isEn ? 'Portfolio / QR Link URL' : 'لینک پورتفولیو برای بارکد QR'}
-                  className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-xs sm:text-sm text-slate-900 dark:text-white"
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-xs sm:text-sm text-left text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
                 />
 
                 <textarea
@@ -1548,7 +1723,7 @@ export const ResumeBuilderPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Clean PDF, Print & Gallery Image Export Deck */}
+              {/* Clean PDF, Word (.docx), Print & Gallery Image Export Deck */}
               <div className="liquid-glass-card rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                   <Download className="w-4 h-4 text-emerald-600" />
@@ -1559,69 +1734,146 @@ export const ResumeBuilderPage: React.FC = () => {
                     type="button"
                     onClick={handleExportPdf}
                     disabled={isExporting !== null}
-                    className="min-h-[42px] px-3 py-2 rounded-xl bg-[#0F1E3D] hover:bg-[#183163] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    data-testid="resume-export-pdf-btn"
+                    className="min-h-[44px] px-3 py-2 rounded-xl bg-[#0F1E3D] hover:bg-[#183163] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                   >
-                    <FileDown className="w-4 h-4" />
-                    <span>{isEn ? 'Download PDF' : 'دانلود PDF'}</span>
+                    {isExporting === 'pdf' ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <FileDown className="w-4 h-4" />
+                    )}
+                    <span>
+                      {isExporting === 'pdf'
+                        ? isEn
+                          ? 'Preparing file...'
+                          : 'در حال آماده‌سازی فایل...'
+                        : isEn
+                          ? 'Download PDF'
+                          : 'دانلود PDF'}
+                    </span>
                   </button>
                   <button
                     type="button"
-                    onClick={handlePrintResume}
-                    className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    onClick={handleExportDocx}
+                    disabled={isExporting !== null}
+                    data-testid="resume-export-docx-btn"
+                    className="min-h-[44px] px-3 py-2 rounded-xl border border-blue-200 dark:border-blue-800/70 bg-blue-50/70 dark:bg-blue-950/30 text-[#0F1E3D] dark:text-blue-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                   >
-                    <Printer className="w-4 h-4" />
-                    <span>{isEn ? 'Print Direct' : 'چاپ مستقیم'}</span>
+                    {isExporting === 'docx' ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <FileText className="w-4 h-4 text-blue-600 dark:text-blue-300" />
+                    )}
+                    <span>
+                      {isExporting === 'docx'
+                        ? isEn
+                          ? 'Preparing file...'
+                          : 'در حال آماده‌سازی فایل...'
+                        : isEn
+                          ? 'Word (.docx)'
+                          : 'دانلود Word (.docx)'}
+                    </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleExportImage('jpg')}
                     disabled={isExporting !== null}
-                    className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    data-testid="resume-export-jpg-btn"
+                    className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                   >
-                    <FileImage className="w-4 h-4 text-amber-600" />
-                    <span>{isEn ? 'Save JPG Gallery' : 'ذخیره تصویر JPG'}</span>
+                    {isExporting === 'jpg' ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-amber-600" />
+                    ) : (
+                      <FileImage className="w-4 h-4 text-amber-600" />
+                    )}
+                    <span>
+                      {isExporting === 'jpg'
+                        ? isEn
+                          ? 'Preparing file...'
+                          : 'در حال آماده‌سازی فایل...'
+                        : isEn
+                          ? 'Save JPG Gallery'
+                          : 'ذخیره تصویر JPG'}
+                    </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleExportImage('png')}
                     disabled={isExporting !== null}
-                    className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    data-testid="resume-export-png-btn"
+                    className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                   >
-                    <FileImage className="w-4 h-4 text-sky-600" />
-                    <span>{isEn ? 'Save PNG Image' : 'ذخیره تصویر PNG'}</span>
+                    {isExporting === 'png' ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-sky-600" />
+                    ) : (
+                      <FileImage className="w-4 h-4 text-sky-600" />
+                    )}
+                    <span>
+                      {isExporting === 'png'
+                        ? isEn
+                          ? 'Preparing file...'
+                          : 'در حال آماده‌سازی فایل...'
+                        : isEn
+                          ? 'Save PNG Image'
+                          : 'ذخیره تصویر PNG'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintResume}
+                    disabled={isPrinting}
+                    data-testid="resume-export-print-btn"
+                    className="col-span-2 min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-70"
+                  >
+                    {isPrinting ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-[#0F1E3D] dark:text-sky-400" />
+                    ) : (
+                      <Printer className="w-4 h-4" />
+                    )}
+                    <span>
+                      {isPrinting
+                        ? isEn
+                          ? 'Preparing Print...'
+                          : 'در حال آماده‌سازی چاپ...'
+                        : isEn
+                          ? 'Print Direct (System Printer)'
+                          : 'چاپ بی‌نقص مستقیم (پرینتر سیستم)'}
+                    </span>
                   </button>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Step Navigation Footer */}
+          {/* Step Navigation Footer — Completely hide Next Step on Step 5 */}
           <div className="flex items-center justify-between gap-3 pt-1">
             <button
               type="button"
               disabled={activeStep === 1}
               onClick={() => setActiveStep((s) => Math.max(1, s - 1) as ResumeWizardStep)}
-              className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] text-xs font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] text-xs font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             >
               <PrevIcon className="w-4 h-4" />
               <span>{isEn ? 'Previous Step' : 'مرحله قبلی'}</span>
             </button>
 
-            <button
-              type="button"
-              disabled={activeStep === 5}
-              onClick={() => setActiveStep((s) => Math.min(5, s + 1) as ResumeWizardStep)}
-              className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F1E3D] hover:bg-[#183163] text-white text-xs font-bold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-            >
-              <span>{isEn ? 'Next Step' : 'مرحله بعدی'}</span>
-              <NextIcon className="w-4 h-4" />
-            </button>
+            {activeStep < 5 && (
+              <button
+                type="button"
+                onClick={() => setActiveStep((s) => Math.min(5, s + 1) as ResumeWizardStep)}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F1E3D] hover:bg-[#183163] text-white text-xs font-bold cursor-pointer"
+              >
+                <span>{isEn ? 'Next Step' : 'مرحله بعدی'}</span>
+                <NextIcon className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
         {/* LIVE DESIGNER PREVIEW & ATS SCORE COLUMN */}
         <div
-          className={`lg:col-span-7 space-y-4 ${
+          ref={previewColumnRef}
+          className={`lg:col-span-7 min-w-0 space-y-4 scroll-mt-28 ${
             mobileTab === 'edit' ? 'hidden lg:block' : 'block'
           }`}
         >
@@ -1723,7 +1975,7 @@ export const ResumeBuilderPage: React.FC = () => {
           )}
 
           {/* Live Responsive Paper Frame */}
-          <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-[#0D1322] p-3 sm:p-5">
+          <div className="min-w-0 overflow-hidden rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-[#0D1322] p-3 sm:p-5">
             <ScaledPaperFrame
               paperSize={resume.paperSize}
               orientation={resume.orientation}

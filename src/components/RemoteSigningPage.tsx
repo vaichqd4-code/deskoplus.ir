@@ -263,8 +263,11 @@ export const RemoteSigningPage: React.FC<RemoteSigningPageProps> = ({
 
         {/* Optional Party 2 Mobile Verification */}
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D1322] p-4 space-y-2">
-          <label className="text-xs font-extrabold text-[#0F1E3D] dark:text-slate-100 flex items-center gap-1.5">
-            <Smartphone className="w-4 h-4 text-emerald-600" />
+          <label
+            htmlFor="remote-party2-mobile"
+            className="text-xs font-extrabold text-[#0F1E3D] dark:text-slate-100 flex items-center gap-1.5"
+          >
+            <Smartphone className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>
               {isEn
                 ? 'Second-Party Mobile Verification (Optional)'
@@ -273,17 +276,19 @@ export const RemoteSigningPage: React.FC<RemoteSigningPageProps> = ({
           </label>
           <div className="flex flex-wrap gap-2">
             <input
+              id="remote-party2-mobile"
               type="tel"
+              inputMode="tel"
               dir="ltr"
               value={party2MobileInput}
               onChange={(e) => setParty2MobileInput(e.target.value)}
               placeholder="09123456789"
-              className="flex-1 min-w-[180px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] px-3 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white"
+              className="flex-1 min-w-[180px] min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] px-4 py-2.5 text-sm text-left font-bold tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D] focus:ring-2 focus:ring-[#0F1E3D]/15"
             />
             <button
               type="button"
               onClick={handleVerifyMobile}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shrink-0"
             >
               {party2MobileVerified
                 ? isEn

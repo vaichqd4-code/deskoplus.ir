@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CustomPaperDimensions, PaperOrientation, PaperSize } from '../types/sanadino';
 import { getLogicalPaperSizePx } from '../utils/paperSizes';
 
@@ -25,71 +25,102 @@ export const ScaledPaperFrame: React.FC<ScaledPaperFrameProps> = ({
 
   const { widthPx, heightPx } = getLogicalPaperSizePx(paperSize, orientation, customPaper);
 
-  const [fitScale, setFitScale] = useState<number>(1);
+  const [fitScale, setFitScale] = useState<number>(() => {
+    if (typeof window !== 'undefined' && window.innerWidth > 0) {
+      const approxAvail = Math.max(220, Math.min(720, window.innerWidth - 48));
+      return Math.max(0.2, Math.min(maxScale, approxAvail / widthPx));
+    }
+    return Math.min(maxScale, 0.72);
+  });
   const [contentHeightPx, setContentHeightPx] = useState<number>(heightPx);
 
-  const recomputeMeasurements = () => {
+  const recomputeMeasurements = useCallback(() => {
     const outer = outerContainerRef.current;
     const inner = innerMeasureRef.current;
-    if (outer && outer.clientWidth > 0) {
-      const availW = Math.max(180, outer.clientWidth - 4);
-      const nextScale = Math.min(maxScale, availW / widthPx);
-      setFitScale((prev) => (Math.abs(nextScale - prev) > 0.008 ? nextScale : prev));
+    if (outer) {
+      const rectW = Math.floor(outer.getBoundingClientRect().width || outer.clientWidth);
+      if (rectW > 20) {
+        const availW = Math.max(180, rectW - 4);
+        const nextScale = Math.max(0.2, Math.min(maxScale, availW / widthPx));
+        setFitScale((prev) => (Math.abs(nextScale - prev) > 0.004 ? nextScale : prev));
+      }
     }
-    if (inner && inner.scrollHeight > 0) {
-      const nextH = Math.max(heightPx, inner.scrollHeight);
-      setContentHeightPx((prev) => (Math.abs(nextH - prev) > 2 ? nextH : prev));
+    if (inner) {
+      const measuredH = Math.max(heightPx, Math.ceil(inner.scrollHeight || inner.offsetHeight));
+      if (measuredH > 0) {
+        setContentHeightPx((prev) => (Math.abs(measuredH - prev) > 2 ? measuredH : prev));
+      }
     }
-  };
+  }, [widthPx, heightPx, maxScale]);
 
   useLayoutEffect(() => {
     recomputeMeasurements();
-  }, [widthPx, heightPx, maxScale, children]);
+    const id = requestAnimationFrame(recomputeMeasurements);
+    return () => cancelAnimationFrame(id);
+  }, [recomputeMeasurements, children]);
 
   useEffect(() => {
     const outer = outerContainerRef.current;
     const inner = innerMeasureRef.current;
-    if (typeof ResizeObserver === 'undefined') return;
 
-    const ro = new ResizeObserver((entries) => {
+    const scheduleRecompute = () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       rafRef.current = requestAnimationFrame(() => {
-        for (const entry of entries) {
-          if (entry.target === outer && outer && outer.clientWidth > 0) {
-            const availW = Math.max(180, outer.clientWidth - 4);
-            const nextScale = Math.min(maxScale, availW / widthPx);
-            setFitScale((prev) => (Math.abs(nextScale - prev) > 0.008 ? nextScale : prev));
-          } else if (entry.target === inner && inner && inner.scrollHeight > 0) {
-            const nextH = Math.max(heightPx, inner.scrollHeight);
-            setContentHeightPx((prev) => (Math.abs(nextH - prev) > 2 ? nextH : prev));
-          }
+        recomputeMeasurements();
+      });
+    };
+
+    window.addEventListener('resize', scheduleRecompute);
+    window.addEventListener('orientationchange', scheduleRecompute);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(scheduleRecompute);
+      if (outer) ro.observe(outer);
+      if (inner) ro.observe(inner);
+    }
+
+    let io: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined' && outer) {
+      io = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          scheduleRecompute();
         }
       });
-    });
-    if (outer) ro.observe(outer);
-    if (inner) ro.observe(inner);
+      io.observe(outer);
+    }
+
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-      ro.disconnect();
+      window.removeEventListener('resize', scheduleRecompute);
+      window.removeEventListener('orientationchange', scheduleRecompute);
+      ro?.disconnect();
+      io?.disconnect();
     };
-  }, [widthPx, heightPx, maxScale]);
+  }, [recomputeMeasurements]);
 
-  const effectiveScale = Math.max(0.24, fitScale * zoomMultiplier);
-  const scaledW = Math.round(widthPx * effectiveScale);
-  const scaledH = Math.round(Math.max(heightPx, contentHeightPx) * effectiveScale);
+  const effectiveScale = Math.max(0.2, fitScale * zoomMultiplier);
+  const scaledW = Math.floor(widthPx * effectiveScale);
+  const scaledH = Math.ceil(Math.max(heightPx, contentHeightPx) * effectiveScale);
+  const isZoomedBeyondFit = zoomMultiplier > 1.02;
 
   return (
     <div
       ref={outerContainerRef}
       data-paper-size={paperSize}
       data-paper-orientation={orientation}
-      className="w-full overflow-hidden py-1 flex justify-center"
+      data-testid="scaled-paper-outer"
+      dir="ltr"
+      className={`w-full max-w-full min-w-0 py-1 flex ${
+        isZoomedBeyondFit ? 'overflow-x-auto justify-start sm:justify-center' : 'overflow-hidden justify-center'
+      }`}
     >
       <div
-        dir="ltr"
+        data-testid="scaled-paper-viewport"
         style={{
           width: `${scaledW}px`,
           height: `${scaledH}px`,
+          maxWidth: isZoomedBeyondFit ? 'none' : '100%',
         }}
         className="relative mx-auto overflow-hidden shrink-0"
       >
@@ -98,10 +129,10 @@ export const ScaledPaperFrame: React.FC<ScaledPaperFrameProps> = ({
           style={{
             width: `${widthPx}px`,
             minHeight: `${heightPx}px`,
-            left: '50%',
+            left: 0,
             top: 0,
-            transform: `translateX(-50%) scale(${effectiveScale})`,
-            transformOrigin: 'top center',
+            transform: `scale(${effectiveScale})`,
+            transformOrigin: 'top left',
           }}
           className="absolute flex flex-col"
         >
@@ -111,4 +142,3 @@ export const ScaledPaperFrame: React.FC<ScaledPaperFrameProps> = ({
     </div>
   );
 };
-

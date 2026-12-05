@@ -195,8 +195,8 @@ export const FullscreenPreviewModal: React.FC<FullscreenPreviewModalProps> = ({
       </div>
 
       {/* Scrollable Fullscreen Paper Viewport */}
-      <div className="flex-1 overflow-auto p-4 sm:p-8 flex justify-center">
-        <div className="w-full max-w-4xl">
+      <div className="flex-1 overflow-auto p-4 sm:p-8 flex justify-center min-w-0">
+        <div className="w-full max-w-4xl min-w-0">
           <ScaledPaperFrame
             paperSize={paperSize}
             orientation={orientation}

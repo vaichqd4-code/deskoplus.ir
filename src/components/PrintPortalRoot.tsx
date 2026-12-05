@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Printer, X } from 'lucide-react';
+import { Download, Loader2, Printer, X } from 'lucide-react';
 import { useSanadino } from '../context/SanadinoContext';
 import { PaperOrientation, PaperSize } from '../types/sanadino';
 import { downloadElementAsPdf } from '../utils/exporters';
@@ -82,9 +82,26 @@ export const PrintSettingsModal: React.FC = () => {
   const isEn = lang === 'en';
   const previewSheetRef = useRef<HTMLDivElement | null>(null);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [isPdfSaving, setIsPdfSaving] = useState(false);
+  const [printerFallbackOpen, setPrinterFallbackOpen] = useState(false);
 
   useEffect(() => {
-    if (!isPrintModalOpen) return;
+    const onAfterPrint = () => {
+      setIsPrinting(false);
+      if (document.documentElement.dataset.activePrintPortal === 'contract') {
+        delete document.documentElement.dataset.activePrintPortal;
+      }
+    };
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => window.removeEventListener('afterprint', onAfterPrint);
+  }, []);
+
+  useEffect(() => {
+    if (!isPrintModalOpen) {
+      setPrinterFallbackOpen(false);
+      setIsPrinting(false);
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setPrintModalOpen(false);
@@ -110,6 +127,8 @@ export const PrintSettingsModal: React.FC = () => {
 
   const handleTriggerFinalPrint = () => {
     setIsPrinting(true);
+    document.documentElement.dataset.activePrintPortal = 'contract';
+
     const { widthMm, heightMm } = getEffectivePaperDimensionsMm(
       printPortalState.paperSize,
       printPortalState.orientation,
@@ -126,14 +145,68 @@ export const PrintSettingsModal: React.FC = () => {
     const orientToken = printPortalState.orientation === 'landscape' ? ' landscape' : '';
     styleEl.textContent = `@media print { @page { size: ${widthMm}mm ${heightMm}mm${orientToken}; margin: 5mm; } }`;
 
-    setTimeout(() => {
-      setIsPrinting(false);
-      window.print();
-    }, 90);
+    const executePrint = async () => {
+      try {
+        if (document.fonts && typeof document.fonts.ready?.then === 'function') {
+          await Promise.race([
+            document.fonts.ready,
+            new Promise<void>((r) => window.setTimeout(r, 450)),
+          ]);
+        }
+        const portalEl = document.getElementById('print-portal-root');
+        if (portalEl) {
+          const imgs = Array.from(portalEl.querySelectorAll('img'));
+          await Promise.all(
+            imgs.map(
+              (img) =>
+                img.complete ||
+                new Promise<void>((resolve) => {
+                  const done = () => resolve();
+                  img.addEventListener('load', done, { once: true });
+                  img.addEventListener('error', done, { once: true });
+                  window.setTimeout(done, 800);
+                })
+            )
+          );
+        }
+      } catch {
+        // ignore font/image readiness errors
+      }
+
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => window.setTimeout(resolve, 110)))
+      );
+
+      try {
+        window.print();
+        showToast(
+          isEn
+            ? 'System print dialog sent. If no printer is connected, choose Save as PDF.'
+            : 'درخواست چاپ به سیستم ارسال شد؛ در صورت نبود پرینتر گزینه Save as PDF را انتخاب کنید.'
+        );
+      } catch {
+        showToast(
+          isEn
+            ? 'Embedded preview blocked native print — use Save directly as PDF below.'
+            : 'چاپ مستقیم در این پیش‌نمایش محدود شده است؛ دکمه ذخیره مستقیم PDF را بزنید.'
+        );
+      } finally {
+        setPrinterFallbackOpen(true);
+        window.setTimeout(() => {
+          setIsPrinting(false);
+          if (document.documentElement.dataset.activePrintPortal === 'contract') {
+            delete document.documentElement.dataset.activePrintPortal;
+          }
+        }, 1600);
+      }
+    };
+
+    void executePrint();
   };
 
   const handleSaveAsPdf = async () => {
     if (!previewSheetRef.current) return;
+    setIsPdfSaving(true);
     try {
       await downloadElementAsPdf(
         previewSheetRef.current,
@@ -141,11 +214,18 @@ export const PrintSettingsModal: React.FC = () => {
         printPortalState.paperSize,
         printPortalState.orientation,
         printPortalState.customPaper,
-        printPortalState.grayscale
+        printPortalState.grayscale,
+        {
+          paperSize: printPortalState.paperSize,
+          orientation: printPortalState.orientation,
+          customPaper: printPortalState.customPaper,
+        }
       );
       showToast(isEn ? 'Print-ready PDF downloaded.' : 'فایل PDF آماده چاپ دانلود شد.');
     } catch {
       showToast(isEn ? 'Failed to export PDF.' : 'خطا در ذخیره فایل PDF.');
+    } finally {
+      setIsPdfSaving(false);
     }
   };
 
@@ -186,7 +266,7 @@ export const PrintSettingsModal: React.FC = () => {
 
         <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12">
           {/* Controls Column */}
-          <div className="lg:col-span-4 p-5 border-b lg:border-b-0 lg:border-e border-slate-200 dark:border-slate-800 space-y-5 bg-slate-50/70 dark:bg-[#0D1322]">
+          <div className="lg:col-span-4 min-w-0 p-5 border-b lg:border-b-0 lg:border-e border-slate-200 dark:border-slate-800 space-y-5 bg-slate-50/70 dark:bg-[#0D1322]">
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
                 {isEn ? 'Destination' : 'پرینتر / مقصد چاپ'}
@@ -312,26 +392,70 @@ export const PrintSettingsModal: React.FC = () => {
                 disabled={isPrinting}
                 onClick={handleTriggerFinalPrint}
                 data-testid="confirm-system-print-btn"
-                className="btn-navy-tactile w-full py-3.5 px-4 rounded-xl text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
+                className="btn-navy-tactile w-full min-h-[46px] py-3.5 px-4 rounded-xl text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-75"
               >
-                <Printer className="w-4 h-4" />
-                <span>{isEn ? 'Start Final Print' : 'شروع چاپ نهایی'}</span>
+                {isPrinting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Printer className="w-4 h-4" />
+                )}
+                <span>
+                  {isPrinting
+                    ? isEn
+                      ? 'Preparing print...'
+                      : 'در حال آماده‌سازی چاپ...'
+                    : isEn
+                      ? 'Start Final Print'
+                      : 'شروع چاپ نهایی'}
+                </span>
               </button>
 
               <button
                 type="button"
+                disabled={isPdfSaving}
                 onClick={handleSaveAsPdf}
-                className="w-full py-2.5 px-4 rounded-xl border border-[#0F1E3D]/30 dark:border-blue-400/40 bg-white dark:bg-[#131B2E] text-xs font-bold text-[#0F1E3D] dark:text-blue-200 flex items-center justify-center gap-1.5 cursor-pointer"
+                data-testid="print-modal-save-pdf-btn"
+                className="w-full min-h-[42px] py-2.5 px-4 rounded-xl border border-[#0F1E3D]/30 dark:border-blue-400/40 bg-white dark:bg-[#131B2E] text-xs font-bold text-[#0F1E3D] dark:text-blue-200 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-65"
               >
-                <Download className="w-4 h-4" />
-                <span>{isEn ? 'Save directly as PDF' : 'ذخیره مستقیم به عنوان PDF'}</span>
+                {isPdfSaving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                <span>
+                  {isPdfSaving
+                    ? isEn
+                      ? 'Preparing file...'
+                      : 'در حال آماده‌سازی فایل...'
+                    : isEn
+                      ? 'Save directly as PDF'
+                      : 'ذخیره مستقیم به عنوان PDF'}
+                </span>
               </button>
+
+              {printerFallbackOpen && (
+                <div
+                  data-testid="print-modal-fallback-banner"
+                  className="rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50/95 dark:bg-sky-950/40 p-3 text-[11px] leading-relaxed text-slate-700 dark:text-slate-200 space-y-1.5"
+                >
+                  <p className="font-extrabold text-[#0F1E3D] dark:text-sky-300">
+                    {isEn
+                      ? 'Print dialog sent — no printer configured?'
+                      : 'اگر پنجره چاپ باز نشد یا پرینتر متصل نیست:'}
+                  </p>
+                  <p>
+                    {isEn
+                      ? 'Use Save directly as PDF above, or press Ctrl+P (Desktop) / Share -> Print -> Save as PDF (Mobile).'
+                      : 'دکمه «ذخیره مستقیم به عنوان PDF» بالا را بزنید یا از Ctrl+P (دسکتاپ) / منوی Share ← Print ← Save as PDF (موبایل) استفاده نمایید.'}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 
           {/* Live Preview Column */}
-          <div className="lg:col-span-8 p-4 sm:p-6 bg-slate-200/70 dark:bg-[#090D16] flex items-start justify-center overflow-y-auto">
-            <div className="w-full max-w-2xl">
+          <div className="lg:col-span-8 min-w-0 p-4 sm:p-6 bg-slate-200/70 dark:bg-[#090D16] flex items-start justify-center overflow-y-auto">
+            <div className="w-full max-w-2xl min-w-0">
               <ScaledPaperFrame
                 paperSize={printPortalState.paperSize}
                 orientation={printPortalState.orientation}

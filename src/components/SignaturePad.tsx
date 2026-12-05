@@ -491,15 +491,16 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
           )}
         </div>
 
-        <div className="space-y-1.5 text-[11px]">
+        <div className="space-y-2 text-[11px]">
           <div className="flex items-center gap-1.5">
             <input
               type="tel"
+              inputMode="tel"
               dir="ltr"
               value={mobile1Draft}
               onChange={(e) => setMobile1Draft(e.target.value)}
               placeholder={isEn ? `${partyOneRole} mobile` : `موبایل ${partyOneRole}`}
-              className="flex-1 min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-2.5 py-1.5 text-[11px] tabular-nums text-slate-900 dark:text-white"
+              className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3.5 py-2 text-xs text-left tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D] focus:ring-2 focus:ring-[#0F1E3D]/15"
             />
             {mobileVerifiedParty1 ? (
               <button
@@ -508,7 +509,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
                   onChangeMobileParty1('');
                   setMobile1Draft('');
                 }}
-                className="px-2 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-bold shrink-0 cursor-pointer"
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-bold shrink-0 cursor-pointer"
               >
                 {isEn ? 'Verified ×' : 'تاییدشده ×'}
               </button>
@@ -516,7 +517,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
               <button
                 type="button"
                 onClick={() => verifyPartyMobile('party1')}
-                className="px-2.5 py-1.5 rounded-lg bg-[#0F1E3D] text-white font-bold shrink-0 cursor-pointer"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0F1E3D] hover:bg-[#183163] text-white font-bold shrink-0 cursor-pointer"
               >
                 {isEn ? 'Verify' : 'تایید'}
               </button>
@@ -526,11 +527,12 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
           <div className="flex items-center gap-1.5">
             <input
               type="tel"
+              inputMode="tel"
               dir="ltr"
               value={mobile2Draft}
               onChange={(e) => setMobile2Draft(e.target.value)}
               placeholder={isEn ? `${partyTwoRole} mobile` : `موبایل ${partyTwoRole}`}
-              className="flex-1 min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-2.5 py-1.5 text-[11px] tabular-nums text-slate-900 dark:text-white"
+              className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3.5 py-2 text-xs text-left tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D] focus:ring-2 focus:ring-[#0F1E3D]/15"
             />
             {mobileVerifiedParty2 ? (
               <button
@@ -539,7 +541,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
                   onChangeMobileParty2('');
                   setMobile2Draft('');
                 }}
-                className="px-2 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-bold shrink-0 cursor-pointer"
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-bold shrink-0 cursor-pointer"
               >
                 {isEn ? 'Verified ×' : 'تاییدشده ×'}
               </button>
@@ -547,7 +549,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
               <button
                 type="button"
                 onClick={() => verifyPartyMobile('party2')}
-                className="px-2.5 py-1.5 rounded-lg bg-[#0F1E3D] text-white font-bold shrink-0 cursor-pointer"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0F1E3D] hover:bg-[#183163] text-white font-bold shrink-0 cursor-pointer"
               >
                 {isEn ? 'Verify' : 'تایید'}
               </button>

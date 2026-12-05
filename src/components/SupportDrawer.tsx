@@ -147,21 +147,22 @@ export const SupportDrawer: React.FC = () => {
               value={ticketTitle}
               onChange={(e) => setTicketTitle(e.target.value)}
               placeholder={isEn ? 'Subject' : 'موضوع پیام'}
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2.5 text-xs text-slate-900 dark:text-white"
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3.5 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
             />
             <input
               type="text"
+              dir="auto"
               value={ticketPhone}
               onChange={(e) => setTicketPhone(e.target.value)}
               placeholder={isEn ? 'Phone or Email (Optional)' : 'شماره تماس یا ایمیل (اختیاری)'}
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2.5 text-xs text-slate-900 dark:text-white"
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3.5 py-2.5 text-xs tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
             />
             <textarea
               rows={4}
               value={ticketMessage}
               onChange={(e) => setTicketMessage(e.target.value)}
               placeholder={isEn ? 'Describe your question...' : 'توضیحات خود را بنویسید...'}
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3 py-2.5 text-xs text-slate-900 dark:text-white"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] px-3.5 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
             />
             <button
               type="submit"

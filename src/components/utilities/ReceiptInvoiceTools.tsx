@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Briefcase,
   CheckCircle2,
@@ -6,16 +7,25 @@ import {
   CreditCard,
   Crown,
   Download,
+  FileText,
   ImageDown,
   LayoutGrid,
+  Loader2,
   Lock,
   Plus,
+  Printer,
   Smartphone,
   Trash2,
 } from 'lucide-react';
 import { useSanadino } from '../../context/SanadinoContext';
 import { calculateInvoiceTotals, InvoiceLineItem } from '../../utils/calculators';
-import { downloadElementAsPdf, downloadElementAsPng } from '../../utils/exporters';
+import {
+  downloadElementAsJpg,
+  downloadElementAsPdf,
+  downloadElementAsPng,
+  downloadInvoiceAsDocx,
+  downloadReceiptAsDocx,
+} from '../../utils/exporters';
 import {
   formatLocaleDigits,
   formatNumberWithCommas,
@@ -65,8 +75,24 @@ export const QuickReceiptTool: React.FC = () => {
   const [method, setMethod] = useState(isEn ? 'Card / IBAN' : 'کارت به کارت / شبا');
   const [refCode, setRefCode] = useState('TR-849204');
   const [receiptItems, setReceiptItems] = useState<ReceiptItemRow[]>([]);
-  const [showGateModal, setShowGateModal] = useState<null | 'png' | 'pdf'>(null);
+  const [showGateModal, setShowGateModal] = useState<null | 'png' | 'jpg' | 'pdf' | 'docx'>(null);
   const [forceWatermark, setForceWatermark] = useState(false);
+  const [isExporting, setIsExporting] = useState<null | 'png' | 'jpg' | 'pdf' | 'docx'>(null);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [isPrintActive, setIsPrintActive] = useState(false);
+  const [printFallbackOpen, setPrintFallbackOpen] = useState(false);
+
+  useEffect(() => {
+    const onAfterPrint = () => {
+      setIsPrinting(false);
+      setIsPrintActive(false);
+      if (document.documentElement.dataset.activePrintPortal === 'utility') {
+        delete document.documentElement.dataset.activePrintPortal;
+      }
+    };
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => window.removeEventListener('afterprint', onAfterPrint);
+  }, []);
 
   const brandName =
     isEn && settings.siteTitle === 'دسکو پلاس' ? 'DeskoPlus' : settings.siteTitle;
@@ -112,37 +138,107 @@ export const QuickReceiptTool: React.FC = () => {
     setReceiptItems((prev) => prev.filter((r) => r.id !== id));
   };
 
-  const runExport = async (kind: 'png' | 'pdf', withWatermark: boolean) => {
-    if (!cardRef.current) return;
+  const runExport = async (kind: 'png' | 'jpg' | 'pdf' | 'docx', withWatermark: boolean) => {
+    if (kind !== 'docx' && !cardRef.current) return;
+    setIsExporting(kind);
     setForceWatermark(withWatermark);
-    await new Promise((r) => setTimeout(r, 40));
+    await new Promise((r) => setTimeout(r, 50));
     try {
+      const logicalWidthPx = cardRef.current?.offsetWidth || (isPos || isBlu ? 330 : 640);
       if (kind === 'png') {
-        await downloadElementAsPng(cardRef.current, 'deskoplus-receipt.png');
-        showToast(isEn ? 'Receipt PNG saved!' : 'تصویر رسید در گالری ذخیره شد.');
-      } else {
+        await downloadElementAsPng(cardRef.current!, 'deskoplus-receipt.png', false, {
+          logicalWidthPx,
+        });
+        showToast(isEn ? 'Receipt PNG saved!' : 'تصویر PNG رسید در گالری ذخیره شد.');
+      } else if (kind === 'jpg') {
+        await downloadElementAsJpg(cardRef.current!, 'deskoplus-receipt.jpg', false, {
+          logicalWidthPx,
+        });
+        showToast(isEn ? 'Receipt JPG saved!' : 'تصویر JPG رسید در گالری ذخیره شد.');
+      } else if (kind === 'pdf') {
         await downloadElementAsPdf(
-          cardRef.current,
+          cardRef.current!,
           'deskoplus-receipt.pdf',
           isPos || isBlu ? 'A5' : 'A4',
-          'portrait'
+          'portrait',
+          undefined,
+          false,
+          { logicalWidthPx }
         );
         showToast(isEn ? 'Receipt PDF downloaded!' : 'فایل PDF رسید دانلود شد.');
+      } else {
+        await downloadReceiptAsDocx({
+          payer,
+          receiver,
+          amountToman: numericAmount,
+          amountWords: words,
+          reason,
+          date,
+          method,
+          refCode,
+          items: receiptItems.length > 0 ? receiptItems : undefined,
+          lang,
+          filename: 'deskoplus-receipt.docx',
+        });
+        showToast(isEn ? 'Receipt Word (.docx) downloaded!' : 'فایل Word (.docx) رسید دانلود شد.');
       }
       if (!withWatermark && !isProOrUnlocked) {
         recordFreeToolExport();
       }
+    } catch {
+      showToast(isEn ? 'Export failed; please retry.' : 'خطا در خروجی فایل؛ لطفاً مجدد تلاش کنید.');
     } finally {
       setForceWatermark(false);
+      setIsExporting(null);
     }
   };
 
-  const handleRequestExport = (kind: 'png' | 'pdf') => {
+  const handleRequestExport = (kind: 'png' | 'jpg' | 'pdf' | 'docx') => {
     if (canExportUtilityTool('receipt')) {
       void runExport(kind, false);
     } else {
       setShowGateModal(kind);
     }
+  };
+
+  const handlePrintReceipt = () => {
+    setIsPrinting(true);
+    setIsPrintActive(true);
+    document.documentElement.dataset.activePrintPortal = 'utility';
+    const styleId = 'deskoplus-dynamic-page-style';
+    let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = `@media print { @page { size: ${isPos || isBlu ? 'A5' : 'A4'} portrait; margin: 5mm; } }`;
+
+    window.setTimeout(() => {
+      try {
+        window.print();
+        showToast(
+          isEn
+            ? 'System print dialog triggered. Select your printer or Save as PDF.'
+            : 'فرمان چاپ سیستمی ارسال شد؛ پرینتر یا گزینه Save as PDF را انتخاب کنید.'
+        );
+      } catch {
+        showToast(
+          isEn
+            ? 'Direct printing was blocked in this preview — save Print-Ready PDF below.'
+            : 'پنجره چاپ مستقیم در این پیش‌نمایش محدود است؛ PDF آماده چاپ را ذخیره کنید.'
+        );
+      } finally {
+        setPrintFallbackOpen(true);
+        window.setTimeout(() => {
+          setIsPrinting(false);
+          setIsPrintActive(false);
+          if (document.documentElement.dataset.activePrintPortal === 'utility') {
+            delete document.documentElement.dataset.activePrintPortal;
+          }
+        }, 1800);
+      }
+    }, 90);
   };
 
   const handleCopyText = async () => {
@@ -186,7 +282,7 @@ export const QuickReceiptTool: React.FC = () => {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      <div className="lg:col-span-7 space-y-3">
+      <div className="lg:col-span-7 min-w-0 space-y-3">
         {/* Status strip */}
         {!isProOrUnlocked && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800 px-3 py-2 text-[11px]">
@@ -397,7 +493,109 @@ export const QuickReceiptTool: React.FC = () => {
           )}
         </div>
 
-        <div className="grid grid-cols-3 gap-2 pt-1">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+          <button
+            type="button"
+            disabled={isExporting !== null}
+            onClick={() => handleRequestExport('png')}
+            data-testid="receipt-export-png-btn"
+            className="min-h-[44px] btn-navy-tactile text-white py-2.5 px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+          >
+            {isExporting === 'png' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <ImageDown className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {isExporting === 'png'
+                ? isEn
+                  ? 'Preparing...'
+                  : 'در حال آماده‌سازی...'
+                : 'PNG'}
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={isExporting !== null}
+            onClick={() => handleRequestExport('jpg')}
+            data-testid="receipt-export-jpg-btn"
+            className="min-h-[44px] py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] text-slate-800 dark:text-slate-100 hover:border-[#0F1E3D] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+          >
+            {isExporting === 'jpg' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" />
+            ) : (
+              <ImageDown className="w-3.5 h-3.5 text-amber-600" />
+            )}
+            <span>
+              {isExporting === 'jpg'
+                ? isEn
+                  ? 'Preparing...'
+                  : 'در حال آماده‌سازی...'
+                : 'JPG'}
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={isExporting !== null}
+            onClick={() => handleRequestExport('pdf')}
+            data-testid="receipt-export-pdf-btn"
+            className="min-h-[44px] py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-[#0F1E3D]/30 dark:border-blue-400/40 text-[#0F1E3D] dark:text-blue-200 hover:bg-[#0F1E3D]/5 flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+          >
+            {isExporting === 'pdf' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {isExporting === 'pdf'
+                ? isEn
+                  ? 'Preparing...'
+                  : 'در حال آماده‌سازی...'
+                : 'PDF'}
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={isExporting !== null}
+            onClick={() => handleRequestExport('docx')}
+            data-testid="receipt-export-docx-btn"
+            className="min-h-[44px] py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-blue-200 dark:border-blue-800/70 bg-blue-50/70 dark:bg-blue-950/30 text-[#0F1E3D] dark:text-blue-200 flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+          >
+            {isExporting === 'docx' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <FileText className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {isExporting === 'docx'
+                ? isEn
+                  ? 'Preparing...'
+                  : 'در حال آماده‌سازی...'
+                : 'Word (.docx)'}
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={isPrinting}
+            onClick={handlePrintReceipt}
+            data-testid="receipt-print-btn"
+            className="min-h-[44px] py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#0F1E3D] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-65"
+          >
+            {isPrinting ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Printer className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {isPrinting
+                ? isEn
+                  ? 'Printing...'
+                  : 'در حال آماده‌سازی چاپ...'
+                : isEn
+                  ? 'Print'
+                  : 'چاپ مستقیم'}
+            </span>
+          </button>
           <button
             type="button"
             onClick={handleCopyText}
@@ -406,23 +604,24 @@ export const QuickReceiptTool: React.FC = () => {
             <Copy className="w-3.5 h-3.5" />
             <span>{isEn ? 'Copy Text' : 'کپی متن'}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => handleRequestExport('png')}
-            className="min-h-[44px] btn-navy-tactile text-white py-2.5 px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
-          >
-            <ImageDown className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Save PNG' : 'تصویر'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleRequestExport('pdf')}
-            className="min-h-[44px] py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-[#0F1E3D]/30 dark:border-blue-400/40 text-[#0F1E3D] dark:text-blue-200 hover:bg-[#0F1E3D]/5 flex items-center justify-center gap-1 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>PDF</span>
-          </button>
         </div>
+
+        {printFallbackOpen && (
+          <div className="rounded-2xl border border-sky-300 dark:border-sky-800 bg-sky-50/90 dark:bg-sky-950/35 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-slate-700 dark:text-slate-200 font-semibold">
+              {isEn
+                ? 'No printer or blocked iframe print? Save Print-Ready PDF directly or use Ctrl+P.'
+                : 'در صورت نبود پرینتر یا محدودیت پیش‌نمایش، فایل PDF آماده چاپ را مستقیم ذخیره کنید.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => handleRequestExport('pdf')}
+              className="min-h-[36px] px-3 py-1 rounded-xl bg-[#0F1E3D] text-white font-bold cursor-pointer"
+            >
+              {isEn ? 'Save Print-Ready PDF' : 'ذخیره PDF آماده چاپ'}
+            </button>
+          </div>
+        )}
 
         {/* Conversion Gate Prompt */}
         {showGateModal && (
@@ -471,7 +670,7 @@ export const QuickReceiptTool: React.FC = () => {
       </div>
 
       {/* Crisp Receipt Preview (POS / Blu-style Neobank Slip / Horizontal A4) */}
-      <div className="lg:col-span-5 flex justify-center">
+      <div className="lg:col-span-5 min-w-0 flex justify-center">
         <div
           ref={cardRef}
           style={{ backgroundColor: isBlu ? '#f8fafc' : '#ffffff', color: '#0f172a' }}
@@ -615,6 +814,45 @@ export const QuickReceiptTool: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {isPrintActive &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div id="utility-print-portal" aria-hidden="true">
+            <div
+              style={{
+                backgroundColor: '#ffffff',
+                color: '#0f172a',
+                width: isPos || isBlu ? '360px' : '720px',
+                margin: '0 auto',
+                padding: '24px',
+                border: '1px solid #cbd5e1',
+                borderRadius: '16px',
+              }}
+              dir={isEn ? 'ltr' : 'rtl'}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed #94a3b8', paddingBottom: '10px', marginBottom: '12px' }}>
+                <strong style={{ color: '#0F1E3D', fontSize: '15px' }}>
+                  {isEn ? 'Official Payment Receipt' : 'رسید پرداخت رسمی'}
+                </strong>
+                <span style={{ fontSize: '12px', color: '#475569' }}>{date} · {refCode}</span>
+              </div>
+              <div style={{ textAlign: 'center', padding: '12px', backgroundColor: '#f8fafc', borderRadius: '12px', marginBottom: '12px' }}>
+                <div style={{ fontSize: '20px', fontWeight: 900, color: '#0F1E3D' }}>
+                  {formatNumberWithCommas(numericAmount, !isEn)} {currencyLabel}
+                </div>
+                <div style={{ fontSize: '11px', color: '#475569', marginTop: '4px' }}>{words}</div>
+              </div>
+              <div style={{ fontSize: '12px', lineHeight: 1.9 }}>
+                <div><strong>{isEn ? 'Payer: ' : 'پرداخت‌کننده: '}</strong>{payer}</div>
+                <div><strong>{isEn ? 'Recipient: ' : 'دریافت‌کننده: '}</strong>{receiver}</div>
+                <div><strong>{isEn ? 'Method: ' : 'روش پرداخت: '}</strong>{method}</div>
+                <div><strong>{isEn ? 'Purpose: ' : 'بابت: '}</strong>{reason}</div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
@@ -661,8 +899,24 @@ export const QuickInvoiceTool: React.FC = () => {
     },
   ]);
 
-  const [showGateModal, setShowGateModal] = useState<null | 'png' | 'pdf'>(null);
+  const [showGateModal, setShowGateModal] = useState<null | 'png' | 'jpg' | 'pdf' | 'docx'>(null);
   const [forceWatermark, setForceWatermark] = useState(false);
+  const [isExporting, setIsExporting] = useState<null | 'png' | 'jpg' | 'pdf' | 'docx'>(null);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [isPrintActive, setIsPrintActive] = useState(false);
+  const [printFallbackOpen, setPrintFallbackOpen] = useState(false);
+
+  useEffect(() => {
+    const onAfterPrint = () => {
+      setIsPrinting(false);
+      setIsPrintActive(false);
+      if (document.documentElement.dataset.activePrintPortal === 'utility') {
+        delete document.documentElement.dataset.activePrintPortal;
+      }
+    };
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => window.removeEventListener('afterprint', onAfterPrint);
+  }, []);
 
   const totals = calculateInvoiceTotals(items, vatPercent, 0);
   const isPos = layoutMode === 'vertical_pos';
@@ -692,32 +946,62 @@ export const QuickInvoiceTool: React.FC = () => {
     setItems((prev) => prev.filter((it) => it.id !== id));
   };
 
-  const runExport = async (kind: 'png' | 'pdf', withWatermark: boolean) => {
-    if (!invoiceRef.current) return;
+  const runExport = async (kind: 'png' | 'jpg' | 'pdf' | 'docx', withWatermark: boolean) => {
+    if (kind !== 'docx' && !invoiceRef.current) return;
+    setIsExporting(kind);
     setForceWatermark(withWatermark);
-    await new Promise((r) => setTimeout(r, 40));
+    await new Promise((r) => setTimeout(r, 50));
     try {
+      const logicalWidthPx = invoiceRef.current?.offsetWidth || (isPos ? 330 : 660);
       if (kind === 'png') {
-        await downloadElementAsPng(invoiceRef.current, 'deskoplus-invoice.png');
-        showToast(isEn ? 'Invoice PNG saved!' : 'تصویر فاکتور رسمی دانلود شد.');
-      } else {
+        await downloadElementAsPng(invoiceRef.current!, 'deskoplus-invoice.png', false, {
+          logicalWidthPx,
+        });
+        showToast(isEn ? 'Invoice PNG saved!' : 'تصویر PNG فاکتور رسمی ذخیره شد.');
+      } else if (kind === 'jpg') {
+        await downloadElementAsJpg(invoiceRef.current!, 'deskoplus-invoice.jpg', false, {
+          logicalWidthPx,
+        });
+        showToast(isEn ? 'Invoice JPG saved!' : 'تصویر JPG فاکتور رسمی ذخیره شد.');
+      } else if (kind === 'pdf') {
         await downloadElementAsPdf(
-          invoiceRef.current,
+          invoiceRef.current!,
           'deskoplus-invoice.pdf',
           isPos ? 'A5' : 'A4',
-          'portrait'
+          'portrait',
+          undefined,
+          false,
+          { logicalWidthPx }
         );
         showToast(isEn ? 'Invoice PDF downloaded!' : 'فایل PDF فاکتور دانلود شد.');
+      } else {
+        await downloadInvoiceAsDocx({
+          sellerName,
+          buyerName,
+          vatPercent,
+          subtotal: totals.subtotal,
+          discountTotal: totals.totalItemDiscounts + totals.extraDiscount,
+          vatAmount: totals.vatAmount,
+          grandTotal: totals.grandTotal,
+          milestoneNote: freelancerMode ? milestoneNote : undefined,
+          items,
+          lang,
+          filename: 'deskoplus-invoice.docx',
+        });
+        showToast(isEn ? 'Invoice Word (.docx) downloaded!' : 'فایل Word (.docx) فاکتور دانلود شد.');
       }
       if (!withWatermark && !isProOrUnlocked) {
         recordFreeToolExport();
       }
+    } catch {
+      showToast(isEn ? 'Export failed; please retry.' : 'خطا در خروجی فایل؛ لطفاً مجدد تلاش کنید.');
     } finally {
       setForceWatermark(false);
+      setIsExporting(null);
     }
   };
 
-  const handleRequestExport = (kind: 'png' | 'pdf') => {
+  const handleRequestExport = (kind: 'png' | 'jpg' | 'pdf' | 'docx') => {
     if (canExportUtilityTool('invoice')) {
       void runExport(kind, false);
     } else {
@@ -725,9 +1009,49 @@ export const QuickInvoiceTool: React.FC = () => {
     }
   };
 
+  const handlePrintInvoice = () => {
+    setIsPrinting(true);
+    setIsPrintActive(true);
+    document.documentElement.dataset.activePrintPortal = 'utility';
+    const styleId = 'deskoplus-dynamic-page-style';
+    let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = `@media print { @page { size: ${isPos ? 'A5' : 'A4'} portrait; margin: 5mm; } }`;
+
+    window.setTimeout(() => {
+      try {
+        window.print();
+        showToast(
+          isEn
+            ? 'System print dialog triggered. Select your printer or Save as PDF.'
+            : 'فرمان چاپ سیستمی ارسال شد؛ پرینتر یا گزینه Save as PDF را انتخاب کنید.'
+        );
+      } catch {
+        showToast(
+          isEn
+            ? 'Direct printing was blocked in this preview — save Print-Ready PDF below.'
+            : 'پنجره چاپ مستقیم در این پیش‌نمایش محدود است؛ PDF آماده چاپ را ذخیره کنید.'
+        );
+      } finally {
+        setPrintFallbackOpen(true);
+        window.setTimeout(() => {
+          setIsPrinting(false);
+          setIsPrintActive(false);
+          if (document.documentElement.dataset.activePrintPortal === 'utility') {
+            delete document.documentElement.dataset.activePrintPortal;
+          }
+        }, 1800);
+      }
+    }, 90);
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      <div className="lg:col-span-7 space-y-3">
+      <div className="lg:col-span-7 min-w-0 space-y-3">
         {!isProOrUnlocked && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-800 px-3 py-2 text-[11px]">
             <span className="text-slate-600 dark:text-slate-300 font-semibold">
@@ -915,24 +1239,127 @@ export const QuickInvoiceTool: React.FC = () => {
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-2 pt-1">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-1">
           <button
             type="button"
+            disabled={isExporting !== null}
             onClick={() => handleRequestExport('png')}
-            className="min-h-[44px] btn-navy-tactile text-white py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            data-testid="invoice-export-png-btn"
+            className="min-h-[44px] btn-navy-tactile text-white py-2.5 px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
           >
-            <ImageDown className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Save Invoice PNG' : 'ذخیره تصویر فاکتور'}</span>
+            {isExporting === 'png' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <ImageDown className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {isExporting === 'png'
+                ? isEn
+                  ? 'Preparing...'
+                  : 'در حال آماده‌سازی...'
+                : 'PNG'}
+            </span>
           </button>
           <button
             type="button"
-            onClick={() => handleRequestExport('pdf')}
-            className="min-h-[44px] py-2.5 px-3 rounded-xl text-xs font-semibold border border-[#0F1E3D]/30 dark:border-blue-400/40 text-[#0F1E3D] dark:text-blue-200 hover:bg-[#0F1E3D]/5 flex items-center justify-center gap-1.5 cursor-pointer"
+            disabled={isExporting !== null}
+            onClick={() => handleRequestExport('jpg')}
+            data-testid="invoice-export-jpg-btn"
+            className="min-h-[44px] py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131B2E] text-slate-800 dark:text-slate-100 hover:border-[#0F1E3D] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Download PDF' : 'خروجی PDF'}</span>
+            {isExporting === 'jpg' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" />
+            ) : (
+              <ImageDown className="w-3.5 h-3.5 text-amber-600" />
+            )}
+            <span>
+              {isExporting === 'jpg'
+                ? isEn
+                  ? 'Preparing...'
+                  : 'در حال آماده‌سازی...'
+                : 'JPG'}
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={isExporting !== null}
+            onClick={() => handleRequestExport('pdf')}
+            data-testid="invoice-export-pdf-btn"
+            className="min-h-[44px] py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-[#0F1E3D]/30 dark:border-blue-400/40 text-[#0F1E3D] dark:text-blue-200 hover:bg-[#0F1E3D]/5 flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+          >
+            {isExporting === 'pdf' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {isExporting === 'pdf'
+                ? isEn
+                  ? 'Preparing...'
+                  : 'در حال آماده‌سازی...'
+                : 'PDF'}
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={isExporting !== null}
+            onClick={() => handleRequestExport('docx')}
+            data-testid="invoice-export-docx-btn"
+            className="min-h-[44px] py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-blue-200 dark:border-blue-800/70 bg-blue-50/70 dark:bg-blue-950/30 text-[#0F1E3D] dark:text-blue-200 flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+          >
+            {isExporting === 'docx' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <FileText className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {isExporting === 'docx'
+                ? isEn
+                  ? 'Preparing...'
+                  : 'در حال آماده‌سازی...'
+                : 'Word'}
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={isPrinting}
+            onClick={handlePrintInvoice}
+            data-testid="invoice-print-btn"
+            className="col-span-2 sm:col-span-1 min-h-[44px] py-2.5 px-2.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#0F1E3D] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-65"
+          >
+            {isPrinting ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Printer className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {isPrinting
+                ? isEn
+                  ? 'Printing...'
+                  : 'در حال چاپ...'
+                : isEn
+                  ? 'Print'
+                  : 'چاپ'}
+            </span>
           </button>
         </div>
+
+        {printFallbackOpen && (
+          <div className="rounded-2xl border border-sky-300 dark:border-sky-800 bg-sky-50/90 dark:bg-sky-950/35 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-slate-700 dark:text-slate-200 font-semibold">
+              {isEn
+                ? 'No printer or blocked iframe print? Save Print-Ready PDF directly or use Ctrl+P.'
+                : 'در صورت نبود پرینتر یا محدودیت پیش‌نمایش، فایل PDF آماده چاپ را مستقیم ذخیره کنید.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => handleRequestExport('pdf')}
+              className="min-h-[36px] px-3 py-1 rounded-xl bg-[#0F1E3D] text-white font-bold cursor-pointer"
+            >
+              {isEn ? 'Save Print-Ready PDF' : 'ذخیره PDF آماده چاپ'}
+            </button>
+          </div>
+        )}
 
         {showGateModal && (
           <div className="rounded-2xl border border-amber-300/70 bg-amber-50/90 dark:bg-amber-950/30 p-3.5 space-y-2.5">
@@ -980,7 +1407,7 @@ export const QuickInvoiceTool: React.FC = () => {
       </div>
 
       {/* Crisp Exportable Invoice Summary (POS Thermal vs Official Wide) */}
-      <div className="lg:col-span-5 flex justify-center">
+      <div className="lg:col-span-5 min-w-0 flex justify-center">
         <div
           ref={invoiceRef}
           style={{ backgroundColor: '#ffffff', color: '#0f172a' }}
@@ -1076,6 +1503,59 @@ export const QuickInvoiceTool: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {isPrintActive &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div id="utility-print-portal" aria-hidden="true">
+            <div
+              style={{
+                backgroundColor: '#ffffff',
+                color: '#0f172a',
+                width: isPos ? '360px' : '720px',
+                margin: '0 auto',
+                padding: '24px',
+                border: '1px solid #cbd5e1',
+                borderRadius: '16px',
+              }}
+              dir={isEn ? 'ltr' : 'rtl'}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed #94a3b8', paddingBottom: '10px', marginBottom: '12px' }}>
+                <strong style={{ color: '#0F1E3D', fontSize: '15px' }}>
+                  {isEn ? sellerName : `صورت‌حساب: ${sellerName}`}
+                </strong>
+                <span style={{ fontSize: '12px', color: '#475569' }}>
+                  {isEn ? `Client: ${buyerName}` : `کارفرما: ${buyerName}`}
+                </span>
+              </div>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', marginBottom: '12px' }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f1f5f9' }}>
+                    <th style={{ textAlign: isEn ? 'left' : 'right', padding: '6px 8px' }}>{isEn ? 'Item' : 'شرح'}</th>
+                    <th style={{ textAlign: 'center', padding: '6px 8px' }}>{isEn ? 'Qty' : 'تعداد'}</th>
+                    <th style={{ textAlign: isEn ? 'right' : 'left', padding: '6px 8px' }}>{isEn ? 'Total' : 'مبلغ کل'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((it, idx) => (
+                    <tr key={it.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                      <td style={{ padding: '6px 8px' }}>{formatLocaleDigits(idx + 1, lang)}. {it.title}</td>
+                      <td style={{ textAlign: 'center', padding: '6px 8px' }}>{formatLocaleDigits(it.quantity, lang)}</td>
+                      <td style={{ textAlign: isEn ? 'right' : 'left', padding: '6px 8px', fontWeight: 700 }}>
+                        {formatNumberWithCommas(Math.max(0, it.quantity * it.unitPriceToman - it.discountToman), !isEn)} {isEn ? 'T' : 'ت'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div style={{ borderTop: '1px dashed #94a3b8', paddingTop: '10px', display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '14px', color: '#0F1E3D' }}>
+                <span>{isEn ? 'Grand Total Payable' : 'مبلغ قابل پرداخت'}</span>
+                <span>{formatNumberWithCommas(totals.grandTotal, !isEn)} {isEn ? 'Toman' : 'تومان'}</span>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

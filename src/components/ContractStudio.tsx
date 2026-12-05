@@ -32,6 +32,7 @@ import {
   ImagePlus,
   KeyRound,
   Layers,
+  Loader2,
   Lock,
   Maximize2,
   Megaphone,
@@ -101,6 +102,7 @@ import {
 } from '../types/sanadino';
 import {
   downloadContractAsDocx,
+  downloadElementAsJpg,
   downloadElementAsPdf,
   downloadElementAsPng,
 } from '../utils/exporters';
@@ -1334,16 +1336,46 @@ export const ContractStudio: React.FC = () => {
       await downloadElementAsPng(
         finalSheetRef.current,
         `deskoplus-${trackingCode}-${activeTemplate.id}.png`,
-        printColorMode === 'bw'
+        printColorMode === 'bw',
+        { paperSize, orientation, customPaper }
       );
       showToast(
         isEn
-          ? 'High-resolution document image saved.'
-          : 'تصویر باکیفیت سند در گالری / دستگاه ذخیره شد.'
+          ? 'High-resolution PNG document saved.'
+          : 'تصویر باکیفیت PNG سند در گالری / دستگاه ذخیره شد.'
       );
     } catch {
       showToast(
-        isEn ? 'Could not generate image; please retry.' : 'خطا در تولید تصویر؛ لطفاً مجدد تلاش کنید.'
+        isEn ? 'Could not generate PNG image; please retry.' : 'خطا در تولید تصویر PNG؛ لطفاً مجدد تلاش کنید.'
+      );
+    } finally {
+      setIsExporting(null);
+    }
+  };
+
+  const handleSaveJpg = async () => {
+    if (!unlocked) {
+      promptUnlockCheckout();
+      return;
+    }
+    if (!finalSheetRef.current) return;
+    setIsExporting('jpg');
+    try {
+      recordIssuedDocumentTracking();
+      await downloadElementAsJpg(
+        finalSheetRef.current,
+        `deskoplus-${trackingCode}-${activeTemplate.id}.jpg`,
+        printColorMode === 'bw',
+        { paperSize, orientation, customPaper }
+      );
+      showToast(
+        isEn
+          ? 'High-resolution JPG document saved.'
+          : 'تصویر باکیفیت JPG سند در گالری / دستگاه ذخیره شد.'
+      );
+    } catch {
+      showToast(
+        isEn ? 'Could not generate JPG image; please retry.' : 'خطا در تولید تصویر JPG؛ لطفاً مجدد تلاش کنید.'
       );
     } finally {
       setIsExporting(null);
@@ -1369,7 +1401,8 @@ export const ContractStudio: React.FC = () => {
         paperSize,
         orientation,
         customPaper,
-        printColorMode === 'bw'
+        printColorMode === 'bw',
+        { paperSize, orientation, customPaper }
       );
       showToast(
         isEn
@@ -2329,7 +2362,7 @@ export const ContractStudio: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-8 space-y-3">
+              <div className="lg:col-span-8 min-w-0 space-y-3">
                 {/* Unmistakable Direct Inline Editing Banner */}
                 <div className="rounded-2xl bg-sky-50/90 dark:bg-sky-950/35 border border-sky-200/80 dark:border-sky-800/70 px-4 py-2.5 text-xs font-bold text-[#0F1E3D] dark:text-sky-200 flex items-center gap-2">
                   <Pencil className="w-4 h-4 text-sky-600 dark:text-sky-300 shrink-0" />
@@ -2341,7 +2374,7 @@ export const ContractStudio: React.FC = () => {
                 </div>
 
                 <div
-                  className={`rounded-3xl p-3 sm:p-6 border transition-colors ${
+                  className={`rounded-3xl p-3 sm:p-6 border min-w-0 transition-colors ${
                     woodenDeskMode
                       ? 'wooden-desk-surface border-[#8C6239]/35 dark:border-[#1E150F] shadow-inner'
                       : 'liquid-glass-card'
@@ -2433,7 +2466,7 @@ export const ContractStudio: React.FC = () => {
                 </div>
               </div>
 
-              <div className="lg:col-span-4 space-y-4">
+              <div className="lg:col-span-4 min-w-0 space-y-4">
                 <div className="rounded-2xl liquid-glass-card p-4 space-y-4">
                   {/* Tracking Code Header */}
                   <div className="flex items-center justify-between text-xs pb-3 border-b border-slate-100 dark:border-slate-800">
@@ -3694,7 +3727,7 @@ export const ContractStudio: React.FC = () => {
               </div>
             )}
 
-            <div className="rounded-3xl bg-slate-100/80 dark:bg-[#0E1525] border border-slate-200 dark:border-slate-800 p-4 sm:p-7">
+            <div className="rounded-3xl bg-slate-100/80 dark:bg-[#0E1525] border border-slate-200 dark:border-slate-800 p-4 sm:p-7 min-w-0">
               <ScaledPaperFrame
                 paperSize={paperSize}
                 orientation={orientation}
@@ -3797,17 +3830,22 @@ export const ContractStudio: React.FC = () => {
                   type="button"
                   disabled={isExporting !== null}
                   onClick={handleSaveGallery}
-                  className="btn-navy-tactile text-white py-3.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                  data-testid="contract-export-png-btn"
+                  className="btn-navy-tactile text-white py-3.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-65"
                 >
-                  <ImageDown className="w-5 h-5" />
+                  {isExporting === 'png' ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <ImageDown className="w-5 h-5" />
+                  )}
                   <span>
                     {isExporting === 'png'
                       ? isEn
-                        ? 'Preparing PNG...'
-                        : 'در حال آماده‌سازی...'
+                        ? 'Preparing file...'
+                        : 'در حال آماده‌سازی فایل...'
                       : isEn
                         ? 'Save PNG to Gallery'
-                        : 'ذخیره در گالری'}
+                        : 'ذخیره PNG در گالری'}
                   </span>
                 </button>
 
@@ -3821,19 +3859,47 @@ export const ContractStudio: React.FC = () => {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <button
+                  type="button"
+                  disabled={isExporting !== null}
+                  onClick={handleSaveJpg}
+                  data-testid="contract-export-jpg-btn"
+                  className="min-h-[44px] py-3 px-3 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0E1525] text-slate-800 dark:text-slate-100 hover:border-[#0F1E3D] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  {isExporting === 'jpg' ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-amber-600" />
+                  ) : (
+                    <ImageDown className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  )}
+                  <span>
+                    {isExporting === 'jpg'
+                      ? isEn
+                        ? 'Preparing file...'
+                        : 'در حال آماده‌سازی فایل...'
+                      : isEn
+                        ? 'Save JPG'
+                        : 'ذخیره تصویر JPG'}
+                  </span>
+                </button>
+
                 <button
                   type="button"
                   disabled={isExporting !== null}
                   onClick={handlePdf}
-                  className="py-3 px-3 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0E1525] text-slate-800 dark:text-slate-100 hover:border-[#0F1E3D] flex items-center justify-center gap-1.5 cursor-pointer"
+                  data-testid="contract-export-pdf-btn"
+                  className="min-h-[44px] py-3 px-3 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0E1525] text-slate-800 dark:text-slate-100 hover:border-[#0F1E3D] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
-                  <Download className="w-4 h-4 text-[#0F1E3D] dark:text-blue-300" />
+                  {isExporting === 'pdf' ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-[#0F1E3D] dark:text-blue-300" />
+                  ) : (
+                    <Download className="w-4 h-4 text-[#0F1E3D] dark:text-blue-300" />
+                  )}
                   <span>
                     {isExporting === 'pdf'
                       ? isEn
-                        ? 'Building PDF...'
-                        : 'در حال ساخت PDF...'
+                        ? 'Preparing file...'
+                        : 'در حال آماده‌سازی فایل...'
                       : isEn
                         ? 'Download PDF'
                         : 'دانلود PDF'}
@@ -3844,14 +3910,19 @@ export const ContractStudio: React.FC = () => {
                   type="button"
                   disabled={isExporting !== null}
                   onClick={handleDocx}
-                  className="py-3 px-3 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0E1525] text-slate-800 dark:text-slate-100 hover:border-[#0F1E3D] flex items-center justify-center gap-1.5 cursor-pointer"
+                  data-testid="contract-export-docx-btn"
+                  className="min-h-[44px] py-3 px-3 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0E1525] text-slate-800 dark:text-slate-100 hover:border-[#0F1E3D] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
-                  <FileText className="w-4 h-4 text-[#0F1E3D] dark:text-blue-300" />
+                  {isExporting === 'docx' ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-[#0F1E3D] dark:text-blue-300" />
+                  ) : (
+                    <FileText className="w-4 h-4 text-[#0F1E3D] dark:text-blue-300" />
+                  )}
                   <span>
                     {isExporting === 'docx'
                       ? isEn
-                        ? 'Building Word...'
-                        : 'در حال ساخت Word...'
+                        ? 'Preparing file...'
+                        : 'در حال آماده‌سازی فایل...'
                       : isEn
                         ? 'Download Word (.docx)'
                         : 'دانلود Word (.docx)'}
@@ -3862,7 +3933,7 @@ export const ContractStudio: React.FC = () => {
                   type="button"
                   onClick={handleOpenPrintSettings}
                   data-testid="open-print-settings-btn"
-                  className="py-3 px-3 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0E1525] text-slate-800 dark:text-slate-100 hover:border-[#0F1E3D] flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] py-3 px-3 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0E1525] text-slate-800 dark:text-slate-100 hover:border-[#0F1E3D] flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-4 h-4 text-[#0F1E3D] dark:text-blue-300" />
                   <span>{isEn ? 'Print with Printer' : 'چاپ با پرینتر'}</span>

@@ -1,4 +1,4 @@
-import { toPng } from 'html-to-image';
+import { toCanvas } from 'html-to-image';
 import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
 import { generateQrPngDataUrl } from '../components/QrCodeSvg';
@@ -7,6 +7,7 @@ import {
   renderVerificationSealToPngDataUrl,
   rotateImageDataUrl,
 } from '../components/StampGraphic';
+import { ResumeData } from '../data/resumeTemplates';
 import {
   CustomPaperDimensions,
   ExtraSignatureBox,
@@ -20,8 +21,25 @@ import {
   StampLayer,
   WatermarkConfig,
 } from '../types/sanadino';
-import { normalizeDigits, toPersianDigits } from './numberToPersianWords';
-import { getEffectivePaperDimensionsMm, mmToTwips } from './paperSizes';
+import {
+  formatNumberWithCommas,
+  normalizeDigits,
+  toPersianDigits,
+} from './numberToPersianWords';
+import {
+  getEffectivePaperDimensionsMm,
+  getLogicalPaperSizePx,
+  mmToTwips,
+} from './paperSizes';
+
+export interface ExportCaptureOptions {
+  logicalWidthPx?: number;
+  logicalHeightPx?: number;
+  paperSize?: PaperSize;
+  orientation?: PaperOrientation;
+  customPaper?: CustomPaperDimensions;
+  pixelRatio?: number;
+}
 
 export function sanitizeXmlText(input: string): string {
   // Strip XML 1.0 invalid control characters that trigger Word repair warnings
@@ -38,16 +56,20 @@ export function escapeXml(input: string): string {
 }
 
 export function makeSafeAsciiFilename(raw: string, ext: string): string {
-  const normalized = normalizeDigits(raw)
+  const suffix = ext.startsWith('.') ? ext : `.${ext}`;
+  const withoutExt = raw.trim().replace(/\.(png|jpe?g|pdf|docx)$/i, '');
+  const normalized = normalizeDigits(withoutExt)
     .replace(/[^\w.-]+/g, '-')
     .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '');
+    .replace(/^[-.]+|[-.]+$/g, '');
   const base = normalized || `deskoplus-document-${Date.now()}`;
-  const suffix = ext.startsWith('.') ? ext : `.${ext}`;
-  return base.toLowerCase().endsWith(suffix.toLowerCase()) ? base : `${base}${suffix}`;
+  return `${base}${suffix}`;
 }
 
-function triggerBlobDownload(blob: Blob, filename: string): void {
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  if (!blob || blob.size === 0) {
+    throw new Error('Cannot download an empty 0-byte file.');
+  }
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -56,97 +78,317 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   link.style.display = 'none';
   document.body.appendChild(link);
   link.click();
-  document.body.removeChild(link);
+  setTimeout(() => {
+    if (link.parentNode) {
+      link.parentNode.removeChild(link);
+    }
+  }, 150);
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-async function applyGrayscaleToDataUrl(dataUrl: string): Promise<string> {
-  if (typeof document === 'undefined') return dataUrl;
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const el = new Image();
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error('Grayscale conversion error'));
-    el.src = dataUrl;
+function canvasToBlob(
+  canvas: HTMLCanvasElement,
+  mimeType: 'image/png' | 'image/jpeg',
+  quality = 0.95
+): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    if (typeof canvas.toBlob === 'function') {
+      canvas.toBlob(
+        (blob) => {
+          if (blob && blob.size > 0) {
+            resolve(blob);
+            return;
+          }
+          try {
+            const dataUrl = canvas.toDataURL(mimeType, quality);
+            resolve(dataUrlToBlob(dataUrl, mimeType));
+          } catch (err) {
+            reject(err instanceof Error ? err : new Error('Failed to encode canvas blob'));
+          }
+        },
+        mimeType,
+        quality
+      );
+      return;
+    }
+    try {
+      const dataUrl = canvas.toDataURL(mimeType, quality);
+      resolve(dataUrlToBlob(dataUrl, mimeType));
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error('Failed to export canvas'));
+    }
   });
-  const canvas = document.createElement('canvas');
-  canvas.width = img.naturalWidth || img.width;
-  canvas.height = img.naturalHeight || img.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return dataUrl;
-  ctx.filter = 'grayscale(100%) contrast(105%)';
-  ctx.drawImage(img, 0, 0);
-  return canvas.toDataURL('image/png');
+}
+
+function dataUrlToBlob(dataUrl: string, fallbackMime: string): Blob {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) {
+    throw new Error('Invalid image data URL');
+  }
+  const header = dataUrl.slice(0, commaIdx);
+  const base64 = dataUrl.slice(commaIdx + 1);
+  const mimeMatch = header.match(/data:([^;]+);base64/);
+  const mime = mimeMatch ? mimeMatch[1] : fallbackMime;
+  const binaryStr = atob(base64);
+  const bytes = new Uint8Array(binaryStr.length);
+  for (let i = 0; i < binaryStr.length; i += 1) {
+    bytes[i] = binaryStr.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
+function applyPixelGrayscaleToCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = canvas.width;
+  out.height = canvas.height;
+  const ctx = out.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(canvas, 0, 0);
+  try {
+    const imgData = ctx.getImageData(0, 0, out.width, out.height);
+    const data = imgData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const lum = Math.round(data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114);
+      // Slight contrast punch for clean B&W document readability
+      const adj = Math.max(0, Math.min(255, Math.round((lum - 128) * 1.06 + 128)));
+      data[i] = adj;
+      data[i + 1] = adj;
+      data[i + 2] = adj;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return out;
+  } catch {
+    return out;
+  }
+}
+
+function compositeCanvasOnWhite(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = canvas.width;
+  out.height = canvas.height;
+  const ctx = out.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(canvas, 0, 0);
+  return out;
+}
+
+async function waitForCloneAssets(clone: HTMLElement): Promise<void> {
+  if (typeof document !== 'undefined' && 'fonts' in document) {
+    try {
+      await Promise.race([
+        document.fonts.ready,
+        new Promise((r) => setTimeout(r, 1500)),
+      ]);
+    } catch {
+      // ignore font loading timeout
+    }
+  }
+
+  const images = Array.from(clone.querySelectorAll('img'));
+  await Promise.all(
+    images.map(
+      (img) =>
+        new Promise<void>((resolve) => {
+          const src = img.getAttribute('src') || '';
+          if (!src) {
+            resolve();
+            return;
+          }
+          if (!src.startsWith('data:') && !src.startsWith('blob:')) {
+            img.crossOrigin = 'anonymous';
+          }
+          if (img.complete && img.naturalWidth > 0) {
+            resolve();
+            return;
+          }
+          const timer = setTimeout(resolve, 2500);
+          img.onload = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          img.onerror = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        })
+    )
+  );
+
+  await new Promise<void>((r) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => r()))
+  );
+}
+
+export async function captureElementOffscreenCanvas(
+  element: HTMLElement,
+  grayscale = false,
+  options?: ExportCaptureOptions
+): Promise<HTMLCanvasElement> {
+  if (typeof document === 'undefined') {
+    throw new Error('Canvas export requires a browser document.');
+  }
+
+  let paperDims: { widthPx: number; heightPx: number } | null = null;
+  if (options?.paperSize) {
+    paperDims = getLogicalPaperSizePx(
+      options.paperSize,
+      options.orientation || 'portrait',
+      options.customPaper
+    );
+  }
+
+  const rawWidth =
+    options?.logicalWidthPx ||
+    paperDims?.widthPx ||
+    element.offsetWidth ||
+    element.scrollWidth ||
+    parseFloat(element.style.width) ||
+    620;
+  const targetWidth = Math.max(280, Math.round(rawWidth));
+
+  const wrapper = document.createElement('div');
+  wrapper.setAttribute('aria-hidden', 'true');
+  wrapper.setAttribute('data-export-clone', 'true');
+  Object.assign(wrapper.style, {
+    position: 'fixed',
+    left: '-99999px',
+    top: '0px',
+    width: `${targetWidth}px`,
+    minWidth: `${targetWidth}px`,
+    maxWidth: `${targetWidth}px`,
+    backgroundColor: '#ffffff',
+    color: '#0f172a',
+    colorScheme: 'light',
+    visibility: 'visible',
+    opacity: '1',
+    pointerEvents: 'none',
+    zIndex: '-1',
+    overflow: 'visible',
+    margin: '0',
+    padding: '0',
+  });
+
+  const clone = element.cloneNode(true) as HTMLElement;
+  clone.classList.remove('hidden');
+  clone.querySelectorAll('.no-print').forEach((node) => node.remove());
+
+  // Preserve bitmap contents of any <canvas> descendants (e.g. signatures/charts)
+  const srcCanvases = Array.from(element.querySelectorAll('canvas'));
+  const dstCanvases = Array.from(clone.querySelectorAll('canvas'));
+  srcCanvases.forEach((srcCanvas, idx) => {
+    const dstCanvas = dstCanvases[idx];
+    if (!dstCanvas || !srcCanvas.width || !srcCanvas.height) return;
+    dstCanvas.width = srcCanvas.width;
+    dstCanvas.height = srcCanvas.height;
+    const ctx = dstCanvas.getContext('2d');
+    if (ctx) ctx.drawImage(srcCanvas, 0, 0);
+  });
+
+  Object.assign(clone.style, {
+    transform: 'none',
+    transformOrigin: 'top left',
+    position: 'relative',
+    left: '0',
+    top: '0',
+    margin: '0',
+    width: `${targetWidth}px`,
+    minWidth: `${targetWidth}px`,
+    maxWidth: `${targetWidth}px`,
+    backgroundColor: clone.style.backgroundColor || '#ffffff',
+  });
+
+  wrapper.appendChild(clone);
+  document.body.appendChild(wrapper);
+
+  try {
+    await waitForCloneAssets(clone);
+
+    const captureWidth = Math.max(targetWidth, Math.ceil(clone.scrollWidth || clone.offsetWidth));
+    const minLogicalH = options?.logicalHeightPx || paperDims?.heightPx || 0;
+    const captureHeight = Math.max(
+      minLogicalH,
+      Math.ceil(clone.scrollHeight || clone.offsetHeight || 420)
+    );
+
+    // Cap total canvas pixel area below ~14MP so mobile iOS/Android browsers never hit memory limits
+    const maxSafePixels = 14_000_000;
+    const desiredRatio = options?.pixelRatio ?? 2;
+    const areaAtDesired = captureWidth * captureHeight * desiredRatio * desiredRatio;
+    const safePixelRatio =
+      areaAtDesired > maxSafePixels
+        ? Math.max(1.2, Math.sqrt(maxSafePixels / Math.max(1, captureWidth * captureHeight)))
+        : desiredRatio;
+
+    const baseOpts = {
+      width: captureWidth,
+      height: captureHeight,
+      pixelRatio: safePixelRatio,
+      backgroundColor: '#ffffff',
+      cacheBust: false,
+      skipAutoScale: true,
+      useCORS: true,
+    };
+
+    let rawCanvas: HTMLCanvasElement;
+    try {
+      rawCanvas = await toCanvas(clone, baseOpts);
+    } catch {
+      // Cross-origin stylesheet fallback (e.g. external Google Font CSS blocking cssRules)
+      rawCanvas = await toCanvas(clone, {
+        ...baseOpts,
+        skipFonts: true,
+      });
+    }
+
+    if (!rawCanvas || rawCanvas.width < 10 || rawCanvas.height < 10) {
+      throw new Error('Captured canvas returned empty dimensions.');
+    }
+
+    const whiteCanvas = compositeCanvasOnWhite(rawCanvas);
+    return grayscale ? applyPixelGrayscaleToCanvas(whiteCanvas) : whiteCanvas;
+  } finally {
+    if (wrapper.parentNode) {
+      wrapper.parentNode.removeChild(wrapper);
+    }
+  }
 }
 
 export async function renderElementToPngDataUrl(
   element: HTMLElement,
-  grayscale = false
+  grayscale = false,
+  captureOptions?: ExportCaptureOptions
 ): Promise<string> {
-  const width = element.offsetWidth || element.scrollWidth;
-  const height = element.scrollHeight || element.offsetHeight;
-  const rawUrl = await toPng(element, {
-    quality: 0.98,
-    pixelRatio: 2,
-    backgroundColor: '#ffffff',
-    cacheBust: true,
-    width,
-    height,
-    style: {
-      transform: 'none',
-      transformOrigin: 'top left',
-      position: 'static',
-      margin: '0',
-    },
-  });
-  return grayscale ? applyGrayscaleToDataUrl(rawUrl) : rawUrl;
+  const canvas = await captureElementOffscreenCanvas(element, grayscale, captureOptions);
+  return canvas.toDataURL('image/png');
 }
 
 export async function downloadElementAsPng(
   element: HTMLElement,
   filename: string,
-  grayscale = false
+  grayscale = false,
+  captureOptions?: ExportCaptureOptions
 ): Promise<string> {
-  const dataUrl = await renderElementToPngDataUrl(element, grayscale);
-  const link = document.createElement('a');
-  link.download = makeSafeAsciiFilename(filename, '.png');
-  link.href = dataUrl;
-  link.style.display = 'none';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  return dataUrl;
+  const canvas = await captureElementOffscreenCanvas(element, grayscale, captureOptions);
+  const blob = await canvasToBlob(canvas, 'image/png', 1);
+  triggerBlobDownload(blob, makeSafeAsciiFilename(filename, '.png'));
+  return canvas.toDataURL('image/png');
 }
 
 export async function downloadElementAsJpg(
   element: HTMLElement,
   filename: string,
-  grayscale = false
+  grayscale = false,
+  captureOptions?: ExportCaptureOptions
 ): Promise<string> {
-  const pngDataUrl = await renderElementToPngDataUrl(element, grayscale);
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const el = new Image();
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error('JPG conversion error'));
-    el.src = pngDataUrl;
-  });
-  const canvas = document.createElement('canvas');
-  canvas.width = img.naturalWidth || img.width;
-  canvas.height = img.naturalHeight || img.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return pngDataUrl;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0);
-  const jpgDataUrl = canvas.toDataURL('image/jpeg', 0.95);
-
-  const link = document.createElement('a');
-  link.download = makeSafeAsciiFilename(filename, '.jpg');
-  link.href = jpgDataUrl;
-  link.style.display = 'none';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  return jpgDataUrl;
+  const canvas = await captureElementOffscreenCanvas(element, grayscale, captureOptions);
+  const whiteCanvas = compositeCanvasOnWhite(canvas);
+  const blob = await canvasToBlob(whiteCanvas, 'image/jpeg', 0.94);
+  triggerBlobDownload(blob, makeSafeAsciiFilename(filename, '.jpg'));
+  return whiteCanvas.toDataURL('image/jpeg', 0.94);
 }
 
 export async function shareElementAsImage(
@@ -154,9 +396,8 @@ export async function shareElementAsImage(
   title: string,
   text: string
 ): Promise<'shared' | 'copied_or_downloaded'> {
-  const dataUrl = await renderElementToPngDataUrl(element);
-  const response = await fetch(dataUrl);
-  const blob = await response.blob();
+  const canvas = await captureElementOffscreenCanvas(element, false);
+  const blob = await canvasToBlob(canvas, 'image/png', 1);
   const file = new File([blob], 'deskoplus-document.png', { type: 'image/png' });
 
   if (
@@ -176,13 +417,7 @@ export async function shareElementAsImage(
     }
   }
 
-  const link = document.createElement('a');
-  link.download = 'deskoplus-share.png';
-  link.href = dataUrl;
-  link.style.display = 'none';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  triggerBlobDownload(blob, 'deskoplus-share.png');
 
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
     try {
@@ -200,31 +435,84 @@ export async function downloadElementAsPdf(
   paperSize: PaperSize,
   orientation: PaperOrientation,
   customPaper?: CustomPaperDimensions,
-  grayscale = false
+  grayscale = false,
+  captureOptions?: ExportCaptureOptions
 ): Promise<void> {
-  const dataUrl = await renderElementToPngDataUrl(element, grayscale);
-  const { widthMm, heightMm } = getEffectivePaperDimensionsMm(paperSize, orientation, customPaper);
+  const canvas = await captureElementOffscreenCanvas(element, grayscale, {
+    paperSize,
+    orientation,
+    customPaper,
+    ...captureOptions,
+  });
 
+  const { widthMm, heightMm } = getEffectivePaperDimensionsMm(paperSize, orientation, customPaper);
   const pdf = new jsPDF({
     orientation: widthMm > heightMm ? 'landscape' : 'portrait',
     unit: 'mm',
     format: [Math.min(widthMm, heightMm), Math.max(widthMm, heightMm)],
+    compress: true,
   });
 
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
-  const imgProps = pdf.getImageProperties(dataUrl);
   const margin = 5;
   const maxW = Math.max(20, pageWidth - margin * 2);
   const maxH = Math.max(20, pageHeight - margin * 2);
-  const ratio = Math.min(maxW / imgProps.width, maxH / imgProps.height);
-  const drawW = imgProps.width * ratio;
-  const drawH = imgProps.height * ratio;
-  const offsetX = (pageWidth - drawW) / 2;
-  const offsetY = (pageHeight - drawH) / 2;
 
-  pdf.addImage(dataUrl, 'PNG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
-  pdf.save(makeSafeAsciiFilename(filename, '.pdf'));
+  const imgWidthPx = canvas.width;
+  const imgHeightPx = canvas.height;
+  const scaledTotalHeightMm = (imgHeightPx * maxW) / imgWidthPx;
+
+  if (scaledTotalHeightMm <= maxH * 1.08) {
+    // Fit cleanly on a single page
+    const dataUrl = canvas.toDataURL('image/png');
+    const ratio = Math.min(maxW / imgWidthPx, maxH / imgHeightPx);
+    const drawW = imgWidthPx * ratio;
+    const drawH = imgHeightPx * ratio;
+    const offsetX = (pageWidth - drawW) / 2;
+    const offsetY = Math.max(margin, (pageHeight - drawH) / 2);
+    pdf.addImage(dataUrl, 'PNG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
+  } else {
+    // Slice cleanly across multiple PDF pages without stretching or clipping
+    const sliceHeightPx = Math.max(200, Math.floor((maxH * imgWidthPx) / maxW));
+    let srcY = 0;
+    let pageIndex = 0;
+
+    while (srcY < imgHeightPx) {
+      const remainingPx = imgHeightPx - srcY;
+      const currentSlicePx = Math.min(sliceHeightPx, remainingPx);
+      const sliceCanvas = document.createElement('canvas');
+      sliceCanvas.width = imgWidthPx;
+      sliceCanvas.height = currentSlicePx;
+      const sCtx = sliceCanvas.getContext('2d');
+      if (sCtx) {
+        sCtx.fillStyle = '#ffffff';
+        sCtx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+        sCtx.drawImage(
+          canvas,
+          0,
+          srcY,
+          imgWidthPx,
+          currentSlicePx,
+          0,
+          0,
+          imgWidthPx,
+          currentSlicePx
+        );
+      }
+      if (pageIndex > 0) {
+        pdf.addPage([Math.min(widthMm, heightMm), Math.max(widthMm, heightMm)], widthMm > heightMm ? 'landscape' : 'portrait');
+      }
+      const sliceDataUrl = sliceCanvas.toDataURL('image/png');
+      const sliceDrawH = (currentSlicePx * maxW) / imgWidthPx;
+      pdf.addImage(sliceDataUrl, 'PNG', margin, margin, maxW, sliceDrawH, undefined, 'FAST');
+      srcY += currentSlicePx;
+      pageIndex += 1;
+    }
+  }
+
+  const pdfBlob = pdf.output('blob');
+  triggerBlobDownload(pdfBlob, makeSafeAsciiFilename(filename, '.pdf'));
 }
 
 export type DocxImageRole = 'logo' | 'party1Sig' | 'party2Sig' | 'stamp' | 'gallery' | 'qr';
@@ -1579,3 +1867,659 @@ export async function downloadContractAsDocx(params: ContractDocxParams): Promis
 
   triggerBlobDownload(docxBlob, makeSafeAsciiFilename(params.filename, '.docx'));
 }
+
+function finalizeDocxArchive(
+  title: string,
+  isRtl: boolean,
+  bodyBlocks: string[],
+  paperSize: PaperSize,
+  orientation: PaperOrientation,
+  validatedImages: ValidatedPngImage[] = []
+): JSZip {
+  const { widthMm, heightMm } = getEffectivePaperDimensionsMm(paperSize, orientation);
+  const pageWidthTwips = mmToTwips(widthMm);
+  const pageHeightTwips = mmToTwips(heightMm);
+  const isLandscape = widthMm > heightMm;
+  const marginSide = widthMm < 170 ? 720 : 1040;
+  const marginTopBottom = heightMm < 220 ? 720 : 960;
+  const sectBidi = isRtl ? '<w:bidi/>' : '';
+  const orientAttr = isLandscape ? ' w:orient="landscape"' : '';
+
+  const sectPrXml = `<w:sectPr><w:pgSz w:w="${pageWidthTwips}" w:h="${pageHeightTwips}"${orientAttr}/><w:pgMar w:top="${marginTopBottom}" w:right="${marginSide}" w:bottom="${marginTopBottom}" w:left="${marginSide}" w:header="720" w:footer="720" w:gutter="0"/>${sectBidi}</w:sectPr>`;
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+  <w:body>${bodyBlocks.join('')}${sectPrXml}</w:body>
+</w:document>`;
+
+  const zip = new JSZip();
+  const fOpts = { createFolders: false };
+  zip.file('[Content_Types].xml', buildContentTypesXml(validatedImages.length > 0), fOpts);
+  zip.file('_rels/.rels', ROOT_RELS_XML, fOpts);
+  zip.file('word/_rels/document.xml.rels', buildDocumentRelsXml(validatedImages.length), fOpts);
+  zip.file('word/styles.xml', buildStylesXml(isRtl), fOpts);
+  zip.file('word/settings.xml', buildSettingsXml(), fOpts);
+  zip.file('word/fontTable.xml', buildFontTableXml(), fOpts);
+  zip.file('docProps/core.xml', buildCorePropsXml(title), fOpts);
+  zip.file('docProps/app.xml', APP_PROPS_XML, fOpts);
+  zip.file('word/document.xml', documentXml, fOpts);
+
+  for (let i = 0; i < validatedImages.length; i += 1) {
+    zip.file(`word/media/image${i + 1}.png`, validatedImages[i].bytes, {
+      createFolders: false,
+      binary: true,
+    });
+  }
+
+  for (const key of Object.keys(zip.files)) {
+    if (zip.files[key].dir || key.endsWith('/')) {
+      delete zip.files[key];
+    }
+  }
+  return zip;
+}
+
+function createOoxmlHelpers(isRtl: boolean) {
+  const defaultAlign: 'right' | 'left' = isRtl ? 'right' : 'left';
+  const fontName = isRtl ? 'Tahoma' : 'Calibri';
+  const langTag = isRtl ? ' w:val="en-US" w:bidi="fa-IR"' : ' w:val="en-US"';
+
+  const makeRun = (
+    text: string,
+    opts?: { bold?: boolean; size?: number; color?: string }
+  ): string => {
+    const sz = opts?.size ?? 22;
+    const color = opts?.color ?? '0F172A';
+    const boldXml = opts?.bold ? '<w:b/><w:bCs/>' : '';
+    const chunks = splitBidiChunks(text, isRtl);
+    return chunks
+      .map((chunk) => {
+        const rtlXml = chunk.emitRtl ? '<w:rtl/>' : '';
+        return `<w:r><w:rPr><w:rFonts w:ascii="${fontName}" w:hAnsi="${fontName}" w:cs="Tahoma"/>${boldXml}<w:color w:val="${color}"/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/><w:lang${langTag}/>${rtlXml}</w:rPr><w:t xml:space="preserve">${escapeXml(chunk.text)}</w:t></w:r>`;
+      })
+      .join('');
+  };
+
+  const makePara = (
+    runs: string[],
+    opts?: { align?: 'left' | 'right' | 'center'; before?: number; after?: number; line?: number; borderBottomHex?: string }
+  ): string => {
+    const bidi = isRtl ? '<w:bidi/>' : '';
+    const beforeAttr = opts?.before !== undefined ? ` w:before="${opts.before}"` : '';
+    const afterAttr = opts?.after !== undefined ? ` w:after="${opts.after}"` : '';
+    const spacing = `<w:spacing${beforeAttr}${afterAttr} w:line="${opts?.line ?? 340}" w:lineRule="auto"/>`;
+    const jc = `<w:jc w:val="${opts?.align ?? defaultAlign}"/>`;
+    const pBdr = opts?.borderBottomHex
+      ? `<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="4" w:color="${opts.borderBottomHex}"/></w:pBdr>`
+      : '';
+    return `<w:p><w:pPr>${bidi}${pBdr}${spacing}${jc}</w:pPr>${runs.join('')}</w:p>`;
+  };
+
+  const makeCell = (
+    widthDxa: number,
+    paragraphs: string[],
+    opts?: { fill?: string; borderColor?: string; vAlign?: 'center' | 'top' }
+  ): string => {
+    const bColor = opts?.borderColor ?? 'CBD5E1';
+    const borders = `<w:tcBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="${bColor}"/><w:left w:val="single" w:sz="4" w:space="0" w:color="${bColor}"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="${bColor}"/><w:right w:val="single" w:sz="4" w:space="0" w:color="${bColor}"/></w:tcBorders>`;
+    const shd = opts?.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${opts.fill}"/>` : '';
+    return `<w:tc><w:tcPr><w:tcW w:w="${widthDxa}" w:type="dxa"/>${borders}${shd}<w:vAlign w:val="${opts?.vAlign ?? 'center'}"/></w:tcPr>${paragraphs.join('')}</w:tc>`;
+  };
+
+  const makeTable = (
+    totalWidthDxa: number,
+    colWidths: number[],
+    rowsCells: string[][],
+    borderColor = 'CBD5E1'
+  ): string => {
+    const bidiVisual = isRtl ? '<w:bidiVisual/>' : '';
+    const tblBorders = `<w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="${borderColor}"/><w:left w:val="single" w:sz="4" w:space="0" w:color="${borderColor}"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="${borderColor}"/><w:right w:val="single" w:sz="4" w:space="0" w:color="${borderColor}"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="${borderColor}"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="${borderColor}"/></w:tblBorders>`;
+    const tblPr = `<w:tblPr>${bidiVisual}<w:tblW w:w="${totalWidthDxa}" w:type="dxa"/><w:jc w:val="center"/>${tblBorders}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="120" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:bottom w:w="120" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tblCellMar></w:tblPr>`;
+    const tblGrid = `<w:tblGrid>${colWidths.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
+    const rowsXml = rowsCells.map((cells) => `<w:tr>${cells.join('')}</w:tr>`).join('');
+    return `<w:tbl>${tblPr}${tblGrid}${rowsXml}</w:tbl>`;
+  };
+
+  return { makeRun, makePara, makeCell, makeTable };
+}
+
+export function buildResumeDocxArchive(
+  resume: ResumeData,
+  validatedImages: ValidatedPngImage[] = []
+): JSZip {
+  const isRtl = resume.lang === 'fa';
+  const { makeRun, makePara, makeCell, makeTable } = createOoxmlHelpers(isRtl);
+  const accentHex = (resume.accentColor || '#0F1E3D').replace('#', '').slice(0, 6) || '0F1E3D';
+  const { widthMm } = getEffectivePaperDimensionsMm(resume.paperSize || 'A4', resume.orientation || 'portrait');
+  const marginSide = widthMm < 170 ? 720 : 1040;
+  const contentWidthDxa = Math.max(4800, mmToTwips(widthMm) - marginSide * 2);
+
+  const mediaWithIds = validatedImages.map((img, i) => ({
+    relId: `rIdImg${i + 1}`,
+    docPrId: i + 1,
+    image: img,
+  }));
+  const photoMedia = mediaWithIds.find((m) => m.image.role === 'logo');
+  const qrMedia = mediaWithIds.find((m) => m.image.role === 'qr');
+
+  const bodyBlocks: string[] = [];
+
+  // Header Identity Banner Table
+  const infoParas: string[] = [
+    makePara([makeRun(resume.fullName || (isRtl ? 'رزومه حرفه‌ای' : 'Curriculum Vitae'), { bold: true, size: 34, color: accentHex })], { after: 60 }),
+    makePara([makeRun(resume.jobTitle || '', { bold: true, size: 22, color: '334155' })], { after: 80 }),
+    makePara(
+      [
+        makeRun(
+          [resume.phone, resume.email, resume.location, resume.website]
+            .filter((x) => x && x.trim())
+            .join('  ·  '),
+          { size: 18, color: '475569' }
+        ),
+      ],
+      { after: 20 }
+    ),
+  ];
+
+  if (photoMedia || qrMedia) {
+    const leftW = Math.round(contentWidthDxa * 0.76);
+    const rightW = contentWidthDxa - leftW;
+    const mediaParas: string[] = [];
+    if (photoMedia) {
+      mediaParas.push(
+        makePara([buildInlineDrawingRunXml(photoMedia.docPrId, photoMedia.relId, photoMedia.image)], {
+          align: 'center',
+          after: 40,
+        })
+      );
+    }
+    if (qrMedia) {
+      mediaParas.push(
+        makePara([buildInlineDrawingRunXml(qrMedia.docPrId, qrMedia.relId, qrMedia.image)], {
+          align: 'center',
+          after: 0,
+        })
+      );
+    }
+    bodyBlocks.push(
+      makeTable(
+        contentWidthDxa,
+        [leftW, rightW],
+        [[makeCell(leftW, infoParas, { fill: 'F8FAFC', borderColor: accentHex }), makeCell(rightW, mediaParas, { fill: 'F8FAFC', borderColor: accentHex })]],
+        accentHex
+      )
+    );
+  } else {
+    bodyBlocks.push(
+      makeTable(
+        contentWidthDxa,
+        [contentWidthDxa],
+        [[makeCell(contentWidthDxa, infoParas, { fill: 'F8FAFC', borderColor: accentHex })]],
+        accentHex
+      )
+    );
+  }
+
+  const pushSectionTitle = (label: string) => {
+    bodyBlocks.push(
+      makePara([makeRun(label, { bold: true, size: 24, color: accentHex })], {
+        before: 220,
+        after: 100,
+        borderBottomHex: accentHex,
+      })
+    );
+  };
+
+  if (resume.summary?.trim()) {
+    pushSectionTitle(isRtl ? 'خلاصه حرفه‌ای' : 'Professional Summary');
+    bodyBlocks.push(makePara([makeRun(resume.summary.trim(), { size: 21, color: '1E293B' })], { after: 100 }));
+  }
+
+  if (resume.experiences?.length > 0) {
+    pushSectionTitle(isRtl ? 'سوابق شغلی و دستاوردها' : 'Work Experience');
+    for (const exp of resume.experiences) {
+      bodyBlocks.push(
+        makePara(
+          [
+            makeRun(exp.role, { bold: true, size: 22, color: '0F172A' }),
+            makeRun(`  —  ${exp.company}`, { bold: true, size: 20, color: '475569' }),
+            makeRun(`  (${exp.period})`, { size: 19, color: accentHex }),
+          ],
+          { before: 80, after: 40 }
+        )
+      );
+      const lines = (exp.highlights || '').split('\n').map((l) => l.trim()).filter(Boolean);
+      for (const line of lines) {
+        bodyBlocks.push(makePara([makeRun(`• ${line}`, { size: 20, color: '334155' })], { after: 40 }));
+      }
+    }
+  }
+
+  if (resume.education?.length > 0) {
+    pushSectionTitle(isRtl ? 'تحصیلات' : 'Education');
+    for (const edu of resume.education) {
+      bodyBlocks.push(
+        makePara(
+          [
+            makeRun(edu.degree, { bold: true, size: 21, color: '0F172A' }),
+            makeRun(`  ·  ${edu.school}`, { size: 20, color: '475569' }),
+            makeRun(`  (${edu.year})`, { size: 19, color: '64748B' }),
+          ],
+          { after: 60 }
+        )
+      );
+    }
+  }
+
+  if (resume.skills?.length > 0) {
+    pushSectionTitle(isRtl ? 'مهارت‌های کلیدی' : 'Core Skills');
+    const colA = Math.floor(contentWidthDxa / 2);
+    const colB = contentWidthDxa - colA;
+    const rows: string[][] = [];
+    for (let i = 0; i < resume.skills.length; i += 2) {
+      const s1 = resume.skills[i];
+      const s2 = resume.skills[i + 1];
+      const pct1 = resume.skillLevels?.[s1] ?? 85;
+      const c1 = makeCell(colA, [
+        makePara([
+          makeRun(s1, { bold: true, size: 20 }),
+          makeRun(`  (${isRtl ? toPersianDigits(pct1) + '٪' : pct1 + '%'})`, { size: 18, color: accentHex }),
+        ]),
+      ]);
+      const c2 = s2
+        ? makeCell(colB, [
+            makePara([
+              makeRun(s2, { bold: true, size: 20 }),
+              makeRun(
+                `  (${isRtl ? toPersianDigits(resume.skillLevels?.[s2] ?? 85) + '٪' : (resume.skillLevels?.[s2] ?? 85) + '%'})`,
+                { size: 18, color: accentHex }
+              ),
+            ]),
+          ])
+        : makeCell(colB, [makePara([makeRun('', { size: 18 })])]);
+      rows.push([c1, c2]);
+    }
+    bodyBlocks.push(makeTable(contentWidthDxa, [colA, colB], rows, 'CBD5E1'));
+  }
+
+  if (resume.projects?.length > 0) {
+    pushSectionTitle(isRtl ? 'پروژه‌های شاخص' : 'Selected Projects');
+    for (const p of resume.projects) {
+      bodyBlocks.push(
+        makePara(
+          [
+            makeRun(p.title, { bold: true, size: 21 }),
+            makeRun(p.roleOrStack ? `  ·  ${p.roleOrStack}` : '', { size: 19, color: '475569' }),
+            makeRun(p.year ? `  (${p.year})` : '', { size: 19, color: accentHex }),
+          ],
+          { before: 60, after: 30 }
+        )
+      );
+      if (p.summary?.trim()) {
+        bodyBlocks.push(makePara([makeRun(p.summary.trim(), { size: 20, color: '334155' })], { after: 60 }));
+      }
+    }
+  }
+
+  if (resume.courses?.length > 0) {
+    pushSectionTitle(isRtl ? 'دوره‌ها و گواهینامه‌ها' : 'Courses & Certifications');
+    for (const c of resume.courses) {
+      bodyBlocks.push(
+        makePara(
+          [
+            makeRun(`• ${c.title}`, { bold: true, size: 20 }),
+            makeRun(c.provider ? ` — ${c.provider}` : '', { size: 19, color: '475569' }),
+            makeRun(c.year ? ` (${c.year})` : '', { size: 19, color: '64748B' }),
+          ],
+          { after: 40 }
+        )
+      );
+    }
+  }
+
+  if (resume.languages?.length > 0) {
+    pushSectionTitle(isRtl ? 'زبان‌ها' : 'Languages');
+    bodyBlocks.push(makePara([makeRun(resume.languages.join('   |   '), { size: 20 })], { after: 80 }));
+  }
+
+  // Trailing footer paragraph before sectPr
+  bodyBlocks.push(
+    makePara(
+      [
+        makeRun(
+          isRtl
+            ? 'رزومه استاندارد تنظیم‌شده با سامانه دسکو پلاس (deskoplus.ir)'
+            : 'ATS-friendly resume prepared via DeskoPlus (deskoplus.ir)',
+          { size: 16, color: '64748B' }
+        ),
+      ],
+      { before: 160, after: 0 }
+    )
+  );
+
+  return finalizeDocxArchive(
+    resume.fullName || 'DeskoPlus Resume',
+    isRtl,
+    bodyBlocks,
+    resume.paperSize || 'A4',
+    resume.orientation || 'portrait',
+    validatedImages
+  );
+}
+
+export async function downloadResumeAsDocx(
+  resume: ResumeData,
+  filename: string,
+  includeCredit = false
+): Promise<void> {
+  const normalizedImages: ValidatedPngImage[] = [];
+  if (resume.photoDataUrl) {
+    const p = await normalizeUrlToVerifiedPng(resume.photoDataUrl, 'Candidate Photo', 24, 'logo');
+    if (p) normalizedImages.push(p);
+  }
+  if (resume.qrEnabled) {
+    try {
+      const qrUrl = await generateQrPngDataUrl(
+        (resume.portfolioUrl || resume.website || 'https://deskoplus.ir').trim(),
+        140
+      );
+      const q = await normalizeUrlToVerifiedPng(qrUrl, 'Portfolio QR', 18, 'qr');
+      if (q) normalizedImages.push(q);
+    } catch {
+      // ignore QR failure
+    }
+  }
+  const zip = buildResumeDocxArchive(resume, normalizedImages);
+  if (!includeCredit) {
+    // Archive is already structured cleanly
+  }
+  const arrayBuffer = await zip.generateAsync({
+    type: 'arraybuffer',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  });
+  if (arrayBuffer.byteLength < 1024) {
+    throw new Error('Generated resume .docx failed size verification.');
+  }
+  const blob = new Blob([arrayBuffer], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  triggerBlobDownload(blob, makeSafeAsciiFilename(filename, '.docx'));
+}
+
+export interface ReceiptDocxParams {
+  payer: string;
+  receiver: string;
+  amountToman: number;
+  amountWords: string;
+  reason: string;
+  date: string;
+  method: string;
+  refCode: string;
+  items?: Array<{ title: string; amountToman: number }>;
+  lang: LanguageMode;
+  filename: string;
+}
+
+export function buildReceiptDocxArchive(params: ReceiptDocxParams): JSZip {
+  const isRtl = params.lang === 'fa';
+  const { makeRun, makePara, makeCell, makeTable } = createOoxmlHelpers(isRtl);
+  const contentWidthDxa = 9360;
+  const colHalfA = 4680;
+  const colHalfB = 4680;
+  const currency = isRtl ? 'تومان' : 'Toman';
+
+  const bodyBlocks: string[] = [
+    makePara(
+      [makeRun(isRtl ? 'رسید رسمی پرداخت وجه' : 'Official Payment Receipt', { bold: true, size: 32, color: '0F1E3D' })],
+      { align: 'center', before: 80, after: 140 }
+    ),
+    makeTable(
+      contentWidthDxa,
+      [colHalfA, colHalfB],
+      [
+        [
+          makeCell(colHalfA, [
+            makePara([
+              makeRun(isRtl ? 'شماره مرجع: ' : 'Ref Code: ', { bold: true, size: 20, color: '0F1E3D' }),
+              makeRun(params.refCode, { bold: true, size: 20 }),
+            ]),
+          ], { fill: 'F8FAFC' }),
+          makeCell(colHalfB, [
+            makePara([
+              makeRun(isRtl ? 'تاریخ: ' : 'Date: ', { bold: true, size: 20, color: '0F1E3D' }),
+              makeRun(params.date, { bold: true, size: 20 }),
+            ]),
+          ], { fill: 'F8FAFC' }),
+        ],
+        [
+          makeCell(colHalfA, [
+            makePara([
+              makeRun(isRtl ? 'پرداخت‌کننده: ' : 'Payer: ', { bold: true, size: 20, color: '0F1E3D' }),
+              makeRun(params.payer, { size: 20 }),
+            ]),
+          ]),
+          makeCell(colHalfB, [
+            makePara([
+              makeRun(isRtl ? 'دریافت‌کننده: ' : 'Recipient: ', { bold: true, size: 20, color: '0F1E3D' }),
+              makeRun(params.receiver, { size: 20 }),
+            ]),
+          ]),
+        ],
+      ]
+    ),
+    makePara([makeRun('', { size: 12 })], { after: 80 }),
+    makeTable(
+      contentWidthDxa,
+      [contentWidthDxa],
+      [
+        [
+          makeCell(
+            contentWidthDxa,
+            [
+              makePara(
+                [
+                  makeRun(
+                    `${isRtl ? 'مبلغ پرداختی: ' : 'Amount Paid: '}${formatNumberWithCommas(params.amountToman, isRtl)} ${currency}`,
+                    { bold: true, size: 28, color: '0F1E3D' }
+                  ),
+                ],
+                { align: 'center', after: 60 }
+              ),
+              makePara([makeRun(params.amountWords, { size: 20, color: '475569' })], { align: 'center' }),
+            ],
+            { fill: 'EFF6FF', borderColor: '0F1E3D' }
+          ),
+        ],
+      ],
+      '0F1E3D'
+    ),
+    makePara(
+      [
+        makeRun(isRtl ? 'روش پرداخت: ' : 'Method: ', { bold: true, size: 20, color: '0F1E3D' }),
+        makeRun(params.method, { size: 20 }),
+      ],
+      { before: 140, after: 60 }
+    ),
+    makePara(
+      [
+        makeRun(isRtl ? 'بابت: ' : 'Purpose: ', { bold: true, size: 20, color: '0F1E3D' }),
+        makeRun(params.reason, { size: 20 }),
+      ],
+      { after: 120 }
+    ),
+  ];
+
+  if (params.items && params.items.length > 0) {
+    const titleW = 6600;
+    const amtW = contentWidthDxa - titleW;
+    bodyBlocks.push(
+      makeTable(
+        contentWidthDxa,
+        [titleW, amtW],
+        [
+          [
+            makeCell(titleW, [makePara([makeRun(isRtl ? 'شرح ردیف' : 'Item Description', { bold: true, size: 20, color: 'FFFFFF' })])], { fill: '0F1E3D' }),
+            makeCell(amtW, [makePara([makeRun(isRtl ? 'مبلغ (تومان)' : 'Amount (Toman)', { bold: true, size: 20, color: 'FFFFFF' })])], { fill: '0F1E3D' }),
+          ],
+          ...params.items.map((it, idx) => [
+            makeCell(titleW, [makePara([makeRun(`${isRtl ? toPersianDigits(idx + 1) : idx + 1}. ${it.title}`, { size: 20 })])]),
+            makeCell(amtW, [makePara([makeRun(`${formatNumberWithCommas(it.amountToman, isRtl)} ${currency}`, { bold: true, size: 20 })])]),
+          ]),
+        ]
+      )
+    );
+  }
+
+  bodyBlocks.push(
+    makePara(
+      [makeRun(isRtl ? 'تنظیم‌شده در سامانه دسکو پلاس (deskoplus.ir)' : 'Generated via DeskoPlus (deskoplus.ir)', { size: 16, color: '64748B' })],
+      { before: 180, after: 0 }
+    )
+  );
+
+  return finalizeDocxArchive('DeskoPlus Receipt', isRtl, bodyBlocks, 'A4', 'portrait');
+}
+
+export async function downloadReceiptAsDocx(params: ReceiptDocxParams): Promise<void> {
+  const zip = buildReceiptDocxArchive(params);
+  const arrayBuffer = await zip.generateAsync({
+    type: 'arraybuffer',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  });
+  const blob = new Blob([arrayBuffer], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  triggerBlobDownload(blob, makeSafeAsciiFilename(params.filename, '.docx'));
+}
+
+export interface InvoiceDocxParams {
+  sellerName: string;
+  buyerName: string;
+  vatPercent: number;
+  subtotal: number;
+  discountTotal: number;
+  vatAmount: number;
+  grandTotal: number;
+  milestoneNote?: string;
+  items: Array<{
+    title: string;
+    quantity: number;
+    unitPriceToman: number;
+    discountToman: number;
+  }>;
+  lang: LanguageMode;
+  filename: string;
+}
+
+export function buildInvoiceDocxArchive(params: InvoiceDocxParams): JSZip {
+  const isRtl = params.lang === 'fa';
+  const { makeRun, makePara, makeCell, makeTable } = createOoxmlHelpers(isRtl);
+  const contentWidthDxa = 9360;
+  const colHalf = 4680;
+  const currency = isRtl ? 'تومان' : 'Toman';
+
+  const c1 = 4460;
+  const c2 = 1200;
+  const c3 = 1850;
+  const c4 = contentWidthDxa - c1 - c2 - c3;
+
+  const itemRows: string[][] = [
+    [
+      makeCell(c1, [makePara([makeRun(isRtl ? 'شرح کالا / خدمت' : 'Item Description', { bold: true, size: 19, color: 'FFFFFF' })])], { fill: '0F1E3D' }),
+      makeCell(c2, [makePara([makeRun(isRtl ? 'تعداد' : 'Qty', { bold: true, size: 19, color: 'FFFFFF' })], { align: 'center' })], { fill: '0F1E3D' }),
+      makeCell(c3, [makePara([makeRun(isRtl ? 'مبلغ واحد' : 'Unit Price', { bold: true, size: 19, color: 'FFFFFF' })])], { fill: '0F1E3D' }),
+      makeCell(c4, [makePara([makeRun(isRtl ? 'مبلغ کل' : 'Line Total', { bold: true, size: 19, color: 'FFFFFF' })])], { fill: '0F1E3D' }),
+    ],
+    ...params.items.map((it, idx) => {
+      const lineTotal = Math.max(0, it.quantity * it.unitPriceToman - (it.discountToman || 0));
+      return [
+        makeCell(c1, [makePara([makeRun(`${isRtl ? toPersianDigits(idx + 1) : idx + 1}. ${it.title}`, { size: 19 })])]),
+        makeCell(c2, [makePara([makeRun(isRtl ? toPersianDigits(it.quantity) : String(it.quantity), { size: 19 })], { align: 'center' })]),
+        makeCell(c3, [makePara([makeRun(formatNumberWithCommas(it.unitPriceToman, isRtl), { size: 19 })])]),
+        makeCell(c4, [makePara([makeRun(`${formatNumberWithCommas(lineTotal, isRtl)} ${currency}`, { bold: true, size: 19 })])]),
+      ];
+    }),
+  ];
+
+  const bodyBlocks: string[] = [
+    makePara(
+      [makeRun(isRtl ? 'صورت‌حساب و فاکتور رسمی خدمات / فروش' : 'Official Sales & Service Invoice', { bold: true, size: 32, color: '0F1E3D' })],
+      { align: 'center', before: 80, after: 160 }
+    ),
+    makeTable(contentWidthDxa, [colHalf, colHalf], [
+      [
+        makeCell(colHalf, [
+          makePara([
+            makeRun(isRtl ? 'فروشنده / مجری: ' : 'Seller / Freelancer: ', { bold: true, size: 20, color: '0F1E3D' }),
+            makeRun(params.sellerName, { size: 20 }),
+          ]),
+        ], { fill: 'F8FAFC' }),
+        makeCell(colHalf, [
+          makePara([
+            makeRun(isRtl ? 'خریدار / کارفرما: ' : 'Buyer / Client: ', { bold: true, size: 20, color: '0F1E3D' }),
+            makeRun(params.buyerName, { size: 20 }),
+          ]),
+        ], { fill: 'F8FAFC' }),
+      ],
+    ]),
+    makePara([makeRun('', { size: 12 })], { after: 80 }),
+    makeTable(contentWidthDxa, [c1, c2, c3, c4], itemRows),
+    makePara([makeRun('', { size: 12 })], { after: 80 }),
+    makeTable(contentWidthDxa, [6000, 3360], [
+      [
+        makeCell(6000, [makePara([makeRun(isRtl ? 'جمع جزء' : 'Subtotal', { bold: true, size: 19 })])]),
+        makeCell(3360, [makePara([makeRun(`${formatNumberWithCommas(params.subtotal, isRtl)} ${currency}`, { size: 19 })])]),
+      ],
+      ...(params.discountTotal > 0
+        ? [[
+            makeCell(6000, [makePara([makeRun(isRtl ? 'تخفیف کل' : 'Total Discount', { bold: true, size: 19, color: '047857' })])]),
+            makeCell(3360, [makePara([makeRun(`-${formatNumberWithCommas(params.discountTotal, isRtl)} ${currency}`, { size: 19, color: '047857' })])]),
+          ]]
+        : []),
+      [
+        makeCell(6000, [makePara([makeRun(isRtl ? `مالیات ارزش افزوده (${toPersianDigits(params.vatPercent)}٪)` : `VAT (${params.vatPercent}%)`, { bold: true, size: 19 })])]),
+        makeCell(3360, [makePara([makeRun(`${formatNumberWithCommas(params.vatAmount, isRtl)} ${currency}`, { size: 19 })])]),
+      ],
+      [
+        makeCell(6000, [makePara([makeRun(isRtl ? 'مبلغ قابل پرداخت نهایی' : 'Grand Total Payable', { bold: true, size: 22, color: '0F1E3D' })])], { fill: 'EFF6FF' }),
+        makeCell(3360, [makePara([makeRun(`${formatNumberWithCommas(params.grandTotal, isRtl)} ${currency}`, { bold: true, size: 22, color: '0F1E3D' })])], { fill: 'EFF6FF' }),
+      ],
+    ]),
+  ];
+
+  if (params.milestoneNote?.trim()) {
+    bodyBlocks.push(
+      makePara(
+        [
+          makeRun(isRtl ? 'شرایط پرداخت و تسویه: ' : 'Payment Terms: ', { bold: true, size: 20, color: '0F1E3D' }),
+          makeRun(params.milestoneNote.trim(), { size: 20 }),
+        ],
+        { before: 140, after: 80 }
+      )
+    );
+  }
+
+  bodyBlocks.push(
+    makePara(
+      [makeRun(isRtl ? 'تنظیم‌شده در سامانه هوشمند دسکو پلاس (deskoplus.ir)' : 'Prepared via DeskoPlus (deskoplus.ir)', { size: 16, color: '64748B' })],
+      { before: 160, after: 0 }
+    )
+  );
+
+  return finalizeDocxArchive('DeskoPlus Invoice', isRtl, bodyBlocks, 'A4', 'portrait');
+}
+
+export async function downloadInvoiceAsDocx(params: InvoiceDocxParams): Promise<void> {
+  const zip = buildInvoiceDocxArchive(params);
+  const arrayBuffer = await zip.generateAsync({
+    type: 'arraybuffer',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  });
+  const blob = new Blob([arrayBuffer], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  triggerBlobDownload(blob, makeSafeAsciiFilename(params.filename, '.docx'));
+}
+

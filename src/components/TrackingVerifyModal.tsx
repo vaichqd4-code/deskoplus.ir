@@ -78,19 +78,24 @@ export const TrackingVerifyModal: React.FC = () => {
           </button>
         </div>
 
-        <form onSubmit={handleSearch} className="space-y-3">
+        <form onSubmit={handleSearch} className="space-y-2">
+          <label
+            htmlFor="tracking-verify-input"
+            className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200"
+          >
+            <FileSearch className="w-3.5 h-3.5 text-[#0F1E3D] dark:text-blue-300 shrink-0" />
+            <span>{isEn ? 'Document Tracking Code' : 'کد رهگیری سند'}</span>
+          </label>
           <div className="flex flex-col sm:flex-row gap-2.5">
-            <div className="relative flex-1">
-              <FileSearch className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />
-              <input
-                type="text"
-                dir="ltr"
-                value={codeInput}
-                onChange={(e) => setCodeInput(e.target.value)}
-                placeholder="DSK-1405-XXXX"
-                className="w-full min-h-[46px] ps-10 pe-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider focus:outline-none focus:ring-2 focus:ring-[#0F1E3D]"
-              />
-            </div>
+            <input
+              id="tracking-verify-input"
+              type="text"
+              dir="ltr"
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value)}
+              placeholder="DSK-1405-XXXX"
+              className="flex-1 min-w-0 min-h-[46px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1322] text-sm text-left font-bold text-slate-900 dark:text-white tabular-nums uppercase tracking-wider focus:outline-none focus:ring-2 focus:ring-[#0F1E3D]"
+            />
 
             <button
               type="submit"

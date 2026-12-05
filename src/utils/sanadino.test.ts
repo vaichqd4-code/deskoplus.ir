@@ -29,6 +29,9 @@ import {
 } from './paperSizes';
 import {
   buildContractDocxArchive,
+  buildInvoiceDocxArchive,
+  buildReceiptDocxArchive,
+  buildResumeDocxArchive,
   escapeXml,
   makeSafeAsciiFilename,
   sanitizeXmlText,
@@ -878,4 +881,69 @@ test('interactive watermark scale and coordinates pass safely through DOCX archi
   const xml = await loaded.file('word/document.xml')!.async('string');
   assert.ok(xml.includes('نسخه اختصاصی'));
 });
+
+test('Resume, Receipt, and Invoice DOCX builders emit valid RTL/LTR OOXML archives and handle Persian filenames safely', async () => {
+  // Pure Persian filename with extension safely falls back to valid ASCII filename
+  const pureFaName = makeSafeAsciiFilename('رزومه-شخصی.pdf', '.pdf');
+  assert.ok(/^deskoplus-document-\d+\.pdf$/.test(pureFaName), `Unexpected filename: ${pureFaName}`);
+
+  // 1. Resume DOCX (Persian RTL)
+  const resumeZip = buildResumeDocxArchive(DEFAULT_RESUME_FA);
+  const resumeBuf = await resumeZip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  assert.ok(resumeBuf.byteLength > 1500);
+  const loadedResume = await JSZip.loadAsync(resumeBuf);
+  for (const [key, entry] of Object.entries(loadedResume.files)) {
+    assert.ok(!entry.dir && !key.endsWith('/'), `unexpected ZIP dir entry in resume docx: ${key}`);
+  }
+  const resumeXml = await loadedResume.file('word/document.xml')!.async('string');
+  assert.ok(resumeXml.includes('<w:bidi/>'));
+  assert.ok(resumeXml.includes('<w:rtl/>'));
+  assert.ok(resumeXml.includes(DEFAULT_RESUME_FA.fullName));
+  assert.ok(resumeXml.includes('سوابق شغلی'));
+
+  // 2. Receipt DOCX (Persian RTL with itemized rows)
+  const receiptZip = buildReceiptDocxArchive({
+    payer: 'رضا محمدی',
+    receiver: 'استودیو طراحی آوا',
+    amountToman: 25000000,
+    amountWords: 'بیست و پنج میلیون تومان',
+    reason: 'تسویه قرارداد طراحی',
+    date: '۱۴۰۵/۰۲/۱۰',
+    method: 'شبا',
+    refCode: 'TR-998811',
+    items: [{ title: 'مرحله اول طراحی', amountToman: 25000000 }],
+    lang: 'fa',
+    filename: 'deskoplus-receipt.docx',
+  });
+  const receiptBuf = await receiptZip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  assert.ok(receiptBuf.byteLength > 1400);
+  const loadedReceipt = await JSZip.loadAsync(receiptBuf);
+  const receiptXml = await loadedReceipt.file('word/document.xml')!.async('string');
+  assert.ok(receiptXml.includes('<w:bidi/>'));
+  assert.ok(receiptXml.includes('TR-998811'));
+  assert.ok(receiptXml.includes('مرحله اول طراحی'));
+
+  // 3. Invoice DOCX (English LTR with discount & VAT)
+  const invoiceZip = buildInvoiceDocxArchive({
+    sellerName: 'DeskoPlus Studio',
+    buyerName: 'Pars Co.',
+    vatPercent: 10,
+    subtotal: 20000000,
+    discountTotal: 2000000,
+    vatAmount: 1800000,
+    grandTotal: 19800000,
+    milestoneNote: '50% upfront',
+    items: [{ title: 'Web Platform', quantity: 1, unitPriceToman: 20000000, discountToman: 2000000 }],
+    lang: 'en',
+    filename: 'deskoplus-invoice.docx',
+  });
+  const invoiceBuf = await invoiceZip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  assert.ok(invoiceBuf.byteLength > 1400);
+  const loadedInvoice = await JSZip.loadAsync(invoiceBuf);
+  const invoiceXml = await loadedInvoice.file('word/document.xml')!.async('string');
+  assert.ok(!invoiceXml.includes('<w:bidi/>'));
+  assert.ok(invoiceXml.includes('Pars Co.'));
+  assert.ok(invoiceXml.includes('50% upfront'));
+});
+
 

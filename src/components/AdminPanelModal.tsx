@@ -11,6 +11,7 @@ import {
   Lock,
   LogOut,
   Megaphone,
+  Phone,
   Pin,
   Plus,
   RotateCcw,
@@ -1039,18 +1040,20 @@ export const AdminPanelModal: React.FC = () => {
             <div className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    {isEn ? 'Support Phone Number' : 'شماره تلفن پشتیبانی'}
+                  <label className="flex items-center gap-1.5 text-xs font-semibold mb-1">
+                    <Phone className="w-3.5 h-3.5 text-[#0F1E3D] dark:text-blue-300 shrink-0" />
+                    <span>{isEn ? 'Support Phone Number' : 'شماره تلفن پشتیبانی'}</span>
                   </label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="tel"
                     value={settings.supportPhone}
                     onChange={(e) =>
                       setSettings((p) => ({ ...p, supportPhone: e.target.value }))
                     }
                     dir="ltr"
                     placeholder="09193872172"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs tabular-nums"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3.5 py-2 text-xs text-left tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
                   />
                 </div>
 
@@ -1066,7 +1069,7 @@ export const AdminPanelModal: React.FC = () => {
                     }
                     dir="ltr"
                     placeholder="https://t.me/youneshayati"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3.5 py-2 text-xs text-left text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
                   />
                 </div>
 
@@ -1082,7 +1085,7 @@ export const AdminPanelModal: React.FC = () => {
                     }
                     dir="ltr"
                     placeholder="6037-9974-1204-8821"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs tabular-nums"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3.5 py-2 text-xs text-left tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
                   />
                 </div>
 
@@ -1315,8 +1318,11 @@ export const AdminPanelModal: React.FC = () => {
 
               {/* Grant / Add Subscriber by Mobile Number */}
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-                <h4 className="text-xs font-extrabold text-slate-800 dark:text-white">
-                  {isEn ? 'Activate Subscription by Mobile Phone' : 'فعال‌سازی یا ثبت اشتراک با شماره موبایل'}
+                <h4 className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800 dark:text-white">
+                  <Phone className="w-3.5 h-3.5 text-[#0F1E3D] dark:text-blue-300 shrink-0" />
+                  <span>
+                    {isEn ? 'Activate Subscription by Mobile Phone' : 'فعال‌سازی یا ثبت اشتراک با شماره موبایل'}
+                  </span>
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                   <input
@@ -1326,7 +1332,7 @@ export const AdminPanelModal: React.FC = () => {
                     value={newSubPhone}
                     onChange={(e) => setNewSubPhone(e.target.value)}
                     placeholder="09121234567"
-                    className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3 py-2 text-xs tabular-nums"
+                    className="sm:col-span-2 min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1322] px-3.5 py-2 text-xs text-left tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#0F1E3D]"
                   />
                   <select
                     value={newSubPlan}

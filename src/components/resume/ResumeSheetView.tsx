@@ -190,7 +190,17 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
     };
   };
 
-  const renderAvatarOrQrReplace = (sizePx = 82, darkBg = false) => {
+  const getInitialsMonogram = () => {
+    const clean = (resume.fullName || '').trim();
+    if (!clean) return isResEn ? 'CV' : 'رز';
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`;
+    }
+    return clean.slice(0, 2);
+  };
+
+  const renderAvatarOrQrReplace = (sizePx = 82, darkBg = false, showFallbackMonogram = false) => {
     if (showQr && resume.qrPlacement === 'replace-photo') {
       return (
         <div className="inline-flex flex-col items-center gap-1 rounded-2xl bg-white p-1.5 shadow-sm border border-slate-200">
@@ -200,13 +210,47 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
       );
     }
 
-    if (!resume.photoDataUrl) return null;
+    if (!resume.photoDataUrl) {
+      if (!showFallbackMonogram) return null;
+      if (resume.photoShape === 'diamond') {
+        const box = Math.round(sizePx * 0.84);
+        return (
+          <div
+            className="relative shrink-0 rotate-45 rounded-2xl border-[3px] shadow-md flex items-center justify-center font-black text-base"
+            style={{
+              width: `${box}px`,
+              height: `${box}px`,
+              borderColor: darkBg ? '#FBBF24' : accent,
+              backgroundColor: darkBg ? 'rgba(255,255,255,0.12)' : `${accent}16`,
+              color: darkBg ? '#FFFFFF' : accent,
+            }}
+          >
+            <span className="-rotate-45 tracking-wider">{getInitialsMonogram()}</span>
+          </div>
+        );
+      }
+      const radiusCls = resume.photoShape === 'square' ? 'rounded-2xl' : 'rounded-full';
+      return (
+        <div
+          className={`${radiusCls} shrink-0 border-[3px] shadow-md flex items-center justify-center font-black text-lg tracking-wider`}
+          style={{
+            width: `${sizePx}px`,
+            height: `${sizePx}px`,
+            borderColor: darkBg ? '#FFFFFF' : accent,
+            backgroundColor: darkBg ? 'rgba(255,255,255,0.14)' : `${accent}14`,
+            color: darkBg ? '#FFFFFF' : accent,
+          }}
+        >
+          {getInitialsMonogram()}
+        </div>
+      );
+    }
 
     if (resume.photoShape === 'diamond') {
       const box = Math.round(sizePx * 0.86);
       return (
         <div
-          className="relative shrink-0 overflow-hidden rotate-45 rounded-xl border-2 shadow-md"
+          className="relative shrink-0 overflow-hidden rotate-45 rounded-xl border-[3px] shadow-md"
           style={{
             width: `${box}px`,
             height: `${box}px`,
@@ -230,9 +274,9 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
         style={{
           width: `${sizePx}px`,
           height: `${sizePx}px`,
-          borderColor: darkBg ? 'rgba(255,255,255,0.85)' : accent,
+          borderColor: darkBg ? '#FFFFFF' : accent,
         }}
-        className={`${radiusCls} object-cover border-2 shadow-sm shrink-0`}
+        className={`${radiusCls} object-cover border-[3px] shadow-md shrink-0`}
       />
     );
   };
@@ -310,46 +354,52 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
 
     if (mode === 'rings') {
       return (
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-2.5">
           {cleanSkills.slice(0, 6).map((skill, idx) => {
             const pct = Math.max(20, Math.min(100, resume.skillLevels?.[skill] ?? 85));
-            const r = 15;
+            const r = 17;
             const c = 2 * Math.PI * r;
             const dashOffset = c - (pct / 100) * c;
             return (
-              <div key={idx} className="flex flex-col items-center text-center gap-1 p-1">
-                <div className="relative w-10 h-10 flex items-center justify-center">
-                  <svg viewBox="0 0 38 38" className="w-10 h-10 -rotate-90">
+              <div
+                key={idx}
+                className="flex flex-col items-center text-center gap-1 p-1.5 rounded-xl"
+                style={{
+                  backgroundColor: lightText ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
+                }}
+              >
+                <div className="relative w-12 h-12 flex items-center justify-center">
+                  <svg viewBox="0 0 44 44" className="w-12 h-12 -rotate-90">
                     <circle
-                      cx="19"
-                      cy="19"
+                      cx="22"
+                      cy="22"
                       r={r}
                       fill="none"
                       stroke={lightText ? 'rgba(255,255,255,0.18)' : '#E2E8F0'}
-                      strokeWidth="3.2"
+                      strokeWidth="4"
                     />
                     <circle
-                      cx="19"
-                      cy="19"
+                      cx="22"
+                      cy="22"
                       r={r}
                       fill="none"
-                      stroke={lightText ? '#FBBF24' : accent}
-                      strokeWidth="3.2"
+                      stroke={lightText ? '#FBBF24' : secondary || accent}
+                      strokeWidth="4"
                       strokeLinecap="round"
                       strokeDasharray={c}
                       strokeDashoffset={dashOffset}
                     />
                   </svg>
                   <span
-                    className={`absolute text-[8.5px] font-extrabold tabular-nums ${
-                      lightText ? 'text-white' : 'text-slate-800'
+                    className={`absolute text-[9px] font-black tabular-nums ${
+                      lightText ? 'text-white' : 'text-slate-900'
                     }`}
                   >
                     {isResEn ? `${pct}%` : `${toPersianDigits(pct)}٪`}
                   </span>
                 </div>
                 <span
-                  className={`text-[9.5px] font-semibold leading-tight line-clamp-2 ${
+                  className={`text-[9px] font-bold leading-tight line-clamp-2 ${
                     lightText ? 'text-white/90' : 'text-slate-700'
                   }`}
                 >
@@ -364,21 +414,21 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
 
     if (mode === 'bars') {
       return (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {cleanSkills.map((skill, idx) => {
             const pct = Math.max(20, Math.min(100, resume.skillLevels?.[skill] ?? 85));
             return (
-              <div key={idx} className="space-y-0.5">
+              <div key={idx} className="space-y-1">
                 <div className="flex items-center justify-between gap-2 text-[10px]">
                   <span className={`font-semibold truncate ${lightText ? 'text-white' : 'text-slate-800'}`}>
                     {skill}
                   </span>
-                  <span className={`text-[9px] tabular-nums ${lightText ? 'text-white/75' : 'text-slate-500'}`}>
+                  <span className={`text-[9px] font-bold tabular-nums ${lightText ? 'text-white/80' : 'text-slate-500'}`}>
                     {isResEn ? `${pct}%` : `${toPersianDigits(pct)}٪`}
                   </span>
                 </div>
                 <div
-                  className={`h-1.5 w-full rounded-full overflow-hidden ${
+                  className={`h-2 w-full rounded-full overflow-hidden ${
                     lightText ? 'bg-white/20' : 'bg-slate-200'
                   }`}
                 >
@@ -386,7 +436,9 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
                     className="h-full rounded-full"
                     style={{
                       width: `${pct}%`,
-                      backgroundColor: lightText ? '#FFFFFF' : accent,
+                      background: lightText
+                        ? 'linear-gradient(90deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.72) 100%)'
+                        : accent,
                     }}
                   />
                 </div>
@@ -417,27 +469,38 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
   };
 
   const renderExperiencesList = (timelineStyle = false, darkCard = false) => (
-    <div className={timelineStyle ? 'relative space-y-3 ps-4 border-s-2' : 'space-y-3'} style={timelineStyle ? { borderColor: `${accent}55` } : undefined}>
+    <div
+      className={timelineStyle ? 'relative space-y-3.5 ps-5 border-s-2' : 'space-y-3'}
+      style={timelineStyle ? { borderColor: `${accent}60` } : undefined}
+    >
       {resume.experiences.map((exp) => {
         const roleProps = editableProps(`exp-role-${exp.id}`, 12);
         const companyProps = editableProps(`exp-company-${exp.id}`, 10.5);
         const hlProps = editableProps(`exp-highlights-${exp.id}`, 10.5);
         return (
-          <div key={exp.id} className="relative space-y-0.5">
+          <div key={exp.id} className="relative space-y-1">
             {timelineStyle && (
               <span
-                className="w-2.5 h-2.5 rounded-full absolute -start-[21px] top-1 ring-2 ring-white"
+                className="w-3.5 h-3.5 rounded-full absolute -start-[28px] top-1 ring-[3px] ring-white flex items-center justify-center shadow-xs"
                 style={{ backgroundColor: accent }}
-              />
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-white" />
+              </span>
             )}
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4
                 className={`text-[12px] font-extrabold ${darkCard ? 'text-white' : 'text-slate-900'}`}
                 {...roleProps}
               >
                 {exp.role}
               </h4>
-              <span className="text-[10px] font-bold tabular-nums" style={{ color: accent }}>
+              <span
+                className="text-[9.5px] font-extrabold tabular-nums px-2 py-0.5 rounded-md"
+                style={{
+                  backgroundColor: `${accent}15`,
+                  color: accent,
+                }}
+              >
                 {exp.period}
               </span>
             </div>
@@ -591,7 +654,7 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
     const jobProps = editableProps('jobTitle', 12);
     const summaryProps = editableProps('summary', 11);
 
-    // 1. Curved Modern Purple & Turquoise Split (SVG Wave Sidebar Layouts)
+    // 1. Curved Modern Purple & Turquoise Split (Illustrator-Grade Curved Wave Sidebar)
     if (
       template.layout === 'curved_wave_sidebar' ||
       template.layout === 'turquoise_split'
@@ -599,41 +662,65 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
       const isCurved = template.layout === 'curved_wave_sidebar';
       const sidebarBg = isCurved ? accent : secondary;
       return (
-        <div className="grid grid-cols-12 flex-1 relative">
-          {/* Decorative SVG Curved Header Wave */}
+        <div className="grid grid-cols-12 flex-1 relative overflow-hidden">
+          {/* Sculpted SVG Curved Wave Header & Floating Soft Accent Crest */}
           <svg
-            viewBox="0 0 620 96"
+            viewBox="0 0 620 130"
             preserveAspectRatio="none"
-            className="absolute top-0 inset-x-0 w-full h-24 pointer-events-none z-0"
+            className="absolute top-0 inset-x-0 w-full h-32 pointer-events-none z-0"
           >
             <path
               d={
                 isCurved
-                  ? 'M0,0 L620,0 L620,58 Q460,96 290,62 T0,74 Z'
-                  : 'M0,0 L620,0 L620,76 L0,48 Z'
+                  ? 'M0,0 L620,0 L620,76 C495,126 340,56 185,94 C90,118 35,96 0,88 Z'
+                  : 'M0,0 L620,0 L620,86 L0,52 Z'
               }
-              fill={isCurved ? `${accent}18` : `${accent}1A`}
+              fill={isCurved ? `${accent}14` : `${accent}18`}
             />
+            {isCurved && (
+              <path
+                d="M0,0 L620,0 L620,44 C470,92 315,24 140,68 C65,86 25,68 0,62 Z"
+                fill={`${accent}12`}
+              />
+            )}
           </svg>
 
           <aside
-            className={`col-span-4 ${isCompactPaper ? 'p-3.5' : 'p-5'} text-white flex flex-col justify-between gap-4 relative z-10`}
-            style={{ backgroundColor: sidebarBg }}
+            className={`col-span-4 ${isCompactPaper ? 'p-3.5' : 'p-5'} text-white flex flex-col justify-between gap-4 relative z-10 overflow-hidden`}
+            style={{
+              background: isCurved
+                ? `linear-gradient(175deg, ${sidebarBg} 0%, ${sidebarBg}EE 62%, #1E1B4B 100%)`
+                : sidebarBg,
+            }}
           >
-            <div className="space-y-4">
-              {(resume.photoDataUrl || (showQr && resume.qrPlacement === 'replace-photo')) && (
-                <div className="flex justify-center pt-1">
-                  {renderAvatarOrQrReplace(isCompactPaper ? 68 : 88, true)}
-                </div>
-              )}
+            {/* Organic Curved Wave Overlay at Sidebar Top/Bottom */}
+            {isCurved && (
+              <svg
+                viewBox="0 0 220 220"
+                preserveAspectRatio="none"
+                className="absolute -bottom-6 inset-x-0 w-full h-44 pointer-events-none opacity-20"
+              >
+                <path
+                  d="M0,120 C65,65 140,155 220,90 L220,220 L0,220 Z"
+                  fill="#FFFFFF"
+                />
+              </svg>
+            )}
 
-              <div>
-                <h1 className="text-[18px] font-black leading-tight text-white" {...nameProps}>
-                  {resume.fullName || (isResEn ? 'Your Name' : 'نام و نام خانوادگی')}
-                </h1>
-                <p className="text-[11px] font-semibold text-white/85 mt-1" {...jobProps}>
-                  {resume.jobTitle}
-                </p>
+            <div className="space-y-4 relative z-10">
+              <div className="flex flex-col items-center text-center pt-1 gap-2.5">
+                <div className="p-1 rounded-full bg-white/20 shadow-md">
+                  {renderAvatarOrQrReplace(isCompactPaper ? 68 : 88, true, true)}
+                </div>
+
+                <div>
+                  <h1 className="text-[18px] font-black leading-tight text-white" {...nameProps}>
+                    {resume.fullName || (isResEn ? 'Your Name' : 'نام و نام خانوادگی')}
+                  </h1>
+                  <p className="text-[10.5px] font-semibold text-white/90 mt-1" {...jobProps}>
+                    {resume.jobTitle}
+                  </p>
+                </div>
               </div>
 
               <div className="pt-2.5 border-t border-white/20">
@@ -641,45 +728,45 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
               </div>
 
               <div>
-                <h3 className="text-[10.5px] font-extrabold uppercase text-white/85 mb-2">
+                <h3 className="text-[10px] font-extrabold uppercase tracking-wider text-white/90 mb-2 pb-1 border-b border-white/20">
                   {labels.skills}
                 </h3>
                 {renderSkillsProgress('bars', true)}
               </div>
 
               <div>
-                <h3 className="text-[10.5px] font-extrabold uppercase text-white/85 mb-1.5">
+                <h3 className="text-[10px] font-extrabold uppercase tracking-wider text-white/90 mb-1.5 pb-1 border-b border-white/20">
                   {labels.languages}
                 </h3>
                 {renderLanguagesPills(true)}
               </div>
             </div>
 
-            {renderSidebarQrBadge(true)}
+            <div className="relative z-10">{renderSidebarQrBadge(true)}</div>
           </aside>
 
-          <main className={`col-span-8 ${padCls} space-y-4 relative z-10`}>
+          <main className={`col-span-8 ${padCls} space-y-4 relative z-10 bg-white/75`}>
             <section>
-              {sectionBadgeHeading(labels.summary, isCurved)}
+              {sectionBadgeHeading(labels.summary, true)}
               <p className="text-[11px] leading-[1.7] text-slate-700" {...summaryProps}>
                 {resume.summary}
               </p>
             </section>
 
             <section>
-              {sectionBadgeHeading(labels.experience, isCurved)}
+              {sectionBadgeHeading(labels.experience, true)}
               {renderExperiencesList(true)}
             </section>
 
             <div className={isLandscape ? 'grid grid-cols-2 gap-4' : 'space-y-4'}>
               <section>
-                {sectionBadgeHeading(labels.education, isCurved)}
+                {sectionBadgeHeading(labels.education, true)}
                 {renderEducationList(false)}
               </section>
 
               {resume.courses.length > 0 && (
                 <section>
-                  {sectionBadgeHeading(labels.courses, isCurved)}
+                  {sectionBadgeHeading(labels.courses, true)}
                   {renderCoursesBlock(false)}
                 </section>
               )}
@@ -687,7 +774,7 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
 
             {resume.projects.length > 0 && (
               <section>
-                {sectionBadgeHeading(labels.projects, isCurved)}
+                {sectionBadgeHeading(labels.projects, true)}
                 {renderProjectsBlock(true)}
               </section>
             )}
@@ -696,35 +783,58 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
       );
     }
 
-    // 2. Geometric Navy & Gold OR Infographic Color Studio
+    // 2. Geometric Navy & Gold OR Infographic Color Studio (Angled SVG Banner + Donut Gauges)
     if (
       template.layout === 'geometric_diagonal' ||
       template.layout === 'infographic_studio'
     ) {
       const isGeo = template.layout === 'geometric_diagonal';
+      const bannerBg = isGeo ? accent : secondary;
+      const geoHighlight = isGeo ? '#F59E0B' : accent;
       return (
         <div className="flex-1 flex flex-col">
-          {/* Geometric SVG Header Banner */}
-          <div className="relative text-white px-6 py-5 overflow-hidden" style={{ backgroundColor: isGeo ? accent : secondary }}>
+          {/* Multi-Faceted Diagonal Geometric SVG Header Banner */}
+          <div
+            className="relative text-white px-6 py-5 overflow-hidden"
+            style={{ backgroundColor: bannerBg }}
+          >
             <svg
-              viewBox="0 0 620 120"
+              viewBox="0 0 640 135"
               preserveAspectRatio="none"
               className="absolute inset-0 w-full h-full pointer-events-none"
             >
               <polygon
-                points={isGeo ? '420,0 620,0 620,120 350,120' : '0,80 620,25 620,120 0,120'}
-                fill={isGeo ? secondary : accent}
-                opacity="0.32"
+                points={isGeo ? '390,0 640,0 640,135 310,135' : '0,85 640,22 640,135 0,135'}
+                fill={geoHighlight}
+                opacity="0.28"
+              />
+              <polygon
+                points={isGeo ? '495,0 640,0 640,135 445,135' : '420,0 640,0 640,135 510,135'}
+                fill="#FFFFFF"
+                opacity="0.09"
+              />
+              <line
+                x1="0"
+                y1="132"
+                x2="640"
+                y2="132"
+                stroke={geoHighlight}
+                strokeWidth="4"
               />
             </svg>
             <div className="relative z-10 flex items-center justify-between gap-4">
               <div className="flex items-center gap-4 min-w-0">
-                {renderAvatarOrQrReplace(isCompactPaper ? 64 : 78, true)}
+                <div className="shrink-0">
+                  {renderAvatarOrQrReplace(isCompactPaper ? 64 : 78, true, true)}
+                </div>
                 <div className="min-w-0">
                   <h1 className="text-[21px] font-black leading-tight text-white" {...nameProps}>
                     {resume.fullName || (isResEn ? 'Your Name' : 'نام و نام خانوادگی')}
                   </h1>
-                  <p className="text-[12px] font-semibold text-white/90 mt-1" {...jobProps}>
+                  <p
+                    className="text-[11.5px] font-bold mt-1"
+                    {...editableProps('jobTitle', 11.5, { color: '#FDE68A' })}
+                  >
                     {resume.jobTitle}
                   </p>
                   <div className="mt-2">{renderContactList(true, false)}</div>
@@ -759,7 +869,10 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
             </div>
 
             <div className="col-span-5 space-y-4">
-              <section className="rounded-2xl p-3.5 border border-slate-200/80" style={{ backgroundColor: template.surfaceTint }}>
+              <section
+                className="rounded-2xl p-3.5 border border-slate-200/90 shadow-xs"
+                style={{ backgroundColor: template.surfaceTint }}
+              >
                 {sectionBadgeHeading(labels.skills, false)}
                 {renderSkillsProgress('rings', false)}
               </section>
@@ -783,7 +896,7 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
       );
     }
 
-    // 3. Creative Mustard & Charcoal OR Dark Luxury Noir & Gold
+    // 3. Creative Mustard & Charcoal OR Dark Luxury Noir & Gold (Bold Charcoal Sidebar + Vertical Timeline Nodes)
     if (
       template.layout === 'timeline_charcoal' ||
       template.layout === 'dark_luxury'
@@ -793,15 +906,22 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
       return (
         <div className="grid grid-cols-12 flex-1">
           <aside
-            className={`col-span-4 ${isCompactPaper ? 'p-3.5' : 'p-5'} text-white flex flex-col justify-between gap-4`}
+            className={`col-span-4 ${isCompactPaper ? 'p-3.5' : 'p-5'} text-white flex flex-col justify-between gap-4 relative overflow-hidden`}
             style={{ backgroundColor: isLuxury ? '#0F172A' : darkSlate }}
           >
-            <div className="space-y-4">
-              {(resume.photoDataUrl || (showQr && resume.qrPlacement === 'replace-photo')) && (
-                <div className="flex justify-center pt-1">
-                  {renderAvatarOrQrReplace(isCompactPaper ? 68 : 84, true)}
-                </div>
-              )}
+            {/* Geometric Accent Top Band */}
+            <svg
+              viewBox="0 0 220 56"
+              preserveAspectRatio="none"
+              className="absolute top-0 inset-x-0 w-full h-14 pointer-events-none"
+            >
+              <polygon points="0,0 220,0 220,24 0,48" fill={accent} opacity="0.22" />
+            </svg>
+
+            <div className="space-y-4 relative z-10">
+              <div className="flex justify-center pt-2">
+                {renderAvatarOrQrReplace(isCompactPaper ? 68 : 84, true, true)}
+              </div>
 
               <div className="pb-3 border-b" style={{ borderColor: `${accent}66` }}>
                 <h1
@@ -832,7 +952,7 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
               </div>
             </div>
 
-            {renderSidebarQrBadge(true)}
+            <div className="relative z-10">{renderSidebarQrBadge(true)}</div>
           </aside>
 
           <main

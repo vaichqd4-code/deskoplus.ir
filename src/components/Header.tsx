@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { HeadphonesIcon, LogIn, Menu, User, X } from 'lucide-react';
 import { useSanadino } from '../context/SanadinoContext';
 import { BrandLogoSlot } from './BrandLogoSlot';
@@ -16,6 +16,25 @@ export const Header: React.FC = () => {
   } = useSanadino();
 
   const [isPromoDismissed, setPromoDismissed] = useState(false);
+  const headerWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = headerWrapRef.current;
+    if (!el || typeof document === 'undefined') return;
+    const syncHeight = () => {
+      const h = Math.round(el.getBoundingClientRect().height);
+      if (h > 0) {
+        document.documentElement.style.setProperty('--desko-header-height', `${h}px`);
+      }
+    };
+    syncHeight();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncHeight);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+    };
+  }, [isPromoDismissed, settings.announcementEnabled, settings.announcementText]);
 
   const brandName = lang === 'en' ? 'DeskoPlus' : 'دسکو پلاس';
 
@@ -50,7 +69,7 @@ export const Header: React.FC = () => {
   };
 
   return (
-    <div className="sticky top-0 z-40 no-print">
+    <div ref={headerWrapRef} className="sticky top-0 z-40 no-print">
       {/* Admin-Controllable Colorful Animated Top Promotional Bar */}
       {settings.announcementEnabled &&
         !isPromoDismissed &&
