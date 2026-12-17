@@ -3,6 +3,7 @@ import express, { Request, Response } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import { GoogleGenAI, Type } from '@google/genai';
+import { renderSeoDocument, seoForRequest } from './src/seo/document';
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -234,11 +235,14 @@ async function startServer() {
 
   if (IS_PROD) {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
+    // Let the application shell produce route-specific head tags even for /?article=... .
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', (req: Request, res: Response) => {
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
-        res.sendFile(indexFile);
+        const head = seoForRequest(req.originalUrl);
+        if (head.noindex) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        res.type('html').send(renderSeoDocument(fs.readFileSync(indexFile, 'utf8'), head));
       } else {
         res.status(404).send('Build output not found.');
       }

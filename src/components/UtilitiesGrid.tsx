@@ -248,9 +248,9 @@ export const UtilityToolPage: React.FC<{ toolId: UtilityToolId }> = ({ toolId })
           </div>
 
           <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
-            <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+            <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
               {isEn ? 'Important Legal Notes' : 'نکات حقوقی و اجرایی مهم'}
-            </h3>
+            </h2>
             <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 list-disc list-inside">
               {(isEn ? guide.tipsEn : guide.tipsFa).map((tip, i) => (
                 <li key={i}>{tip}</li>
@@ -259,14 +259,18 @@ export const UtilityToolPage: React.FC<{ toolId: UtilityToolId }> = ({ toolId })
           </div>
 
           <div className="pt-2 flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={() => navigateTo({ name: 'blog', slug: guide.linkedBlogSlug })}
+            <a
+              href={`/?article=${encodeURIComponent(guide.linkedBlogSlug)}`}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                navigateTo({ name: 'blog', slug: guide.linkedBlogSlug });
+              }}
               className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] text-xs font-bold text-[#0F1E3D] dark:text-blue-200 hover:border-[#0F1E3D] flex items-center gap-2 cursor-pointer"
             >
               <BookOpen className="w-4 h-4" />
               <span>{isEn ? 'Read Full Legal Guide' : 'مطالعه مقاله کامل آموزشی'}</span>
-            </button>
+            </a>
 
             {guide.linkedTemplateId && (
               <button
@@ -558,8 +562,23 @@ export const UtilitiesGrid: React.FC = () => {
             );
           })}
         </div>
+        <nav aria-label={isEn ? 'Dedicated utility pages' : 'صفحه‌های مستقل ابزارها'} className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600 dark:text-slate-300">
+          {UTILITY_CARDS.map((card) => (
+            <a
+              key={card.id}
+              href={`/?tool=${encodeURIComponent(card.id)}`}
+              onClick={(event) => {
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                event.preventDefault();
+                navigateTo({ name: 'tool', toolId: card.id });
+              }}
+              className="py-1 underline decoration-slate-300 underline-offset-4 hover:text-[#0F1E3D] dark:hover:text-white"
+            >
+              {isEn ? card.titleEn : card.titleFa.split(' (')[0]}
+            </a>
+          ))}
+        </nav>
       </div>
     </section>
   );
 };
-

@@ -13,7 +13,7 @@ const ArticleCoverVisual: React.FC<{ post: BlogPost }> = ({ post }) => {
       {post.coverImage && !imgFailed ? (
         <img
           src={post.coverImage}
-          alt={post.title}
+          alt=""
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
@@ -285,19 +285,24 @@ export const BlogCarousel: React.FC = () => {
                 </div>
 
                 <div className="px-4 pb-4">
-                  <button
-                    type="button"
+                  <a
+                    href={`/?article=${encodeURIComponent(post.id)}`}
+                    aria-label={isEn ? `Read Full Article: ${post.title}` : `مطالعه کامل مقاله: ${post.title}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (!dragStateRef.current.moved) {
-                        navigateTo({ name: 'blog', slug: post.id });
+                      if (dragStateRef.current.moved) {
+                        e.preventDefault();
+                        return;
                       }
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      navigateTo({ name: 'blog', slug: post.id });
                     }}
                     className="w-full py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-[#0F1E3D] dark:text-blue-200 hover:bg-[#0F1E3D] hover:text-white hover:border-[#0F1E3D] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <BookOpen className="w-3.5 h-3.5" />
                     <span>{isEn ? 'Read Full Article' : 'مطالعه کامل مقاله'}</span>
-                  </button>
+                  </a>
                 </div>
               </article>
             ))}

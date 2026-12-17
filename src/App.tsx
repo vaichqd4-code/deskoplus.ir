@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { SanadinoProvider, useSanadino } from './context/SanadinoContext';
 import { Header } from './components/Header';
 import { MobileDrawer } from './components/MobileDrawer';
@@ -7,11 +7,14 @@ import { ContractStudio } from './components/ContractStudio';
 import { UtilitiesGrid } from './components/UtilitiesGrid';
 import { PricingSection } from './components/PricingSection';
 import { BlogCarousel } from './components/BlogCarousel';
-import { BlogArticlePage } from './components/BlogArticlePage';
+import { HomeFaq } from './components/HomeFaq';
 import { Footer } from './components/Footer';
 import { PrintPortalRoot } from './components/PrintPortalRoot';
 
 // Code-split secondary routes and heavy modals to keep initial mobile load minimal
+const BlogArticlePage = lazy(() =>
+  import('./components/BlogArticlePage').then((m) => ({ default: m.BlogArticlePage }))
+);
 const UtilityToolPage = lazy(() =>
   import('./components/UtilitiesGrid').then((m) => ({ default: m.UtilityToolPage }))
 );
@@ -140,7 +143,11 @@ const MainRouterView: React.FC = () => {
         </Suspense>
       );
     case 'blog':
-      return <BlogArticlePage slug={route.slug} />;
+      return (
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <BlogArticlePage slug={route.slug} />
+        </Suspense>
+      );
     case 'legal':
       return (
         <Suspense fallback={<RouteLoadingFallback />}>
@@ -171,10 +178,35 @@ const MainRouterView: React.FC = () => {
           <UtilitiesGrid />
           <PricingSection />
           <BlogCarousel />
+          <HomeFaq />
         </>
       );
   }
 };
+
+// Keep drafts and other modal-local state after the first opening, without
+// requesting chunks for dialogs that the visitor never opens.
+function useOpenedOnce(open: boolean) {
+  const [opened, setOpened] = useState(open);
+  useEffect(() => {
+    if (open) setOpened(true);
+  }, [open]);
+  return open || opened;
+}
+
+function OnDemandDialogs() {
+  const { isAdminOpen, isSupportOpen, isTrackingVerifyOpen } = useSanadino();
+  const renderAdmin = useOpenedOnce(isAdminOpen);
+  const renderSupport = useOpenedOnce(isSupportOpen);
+  const renderTracking = useOpenedOnce(isTrackingVerifyOpen);
+  return (
+    <>
+      {renderAdmin && <Suspense fallback={null}><AdminPanelModal /></Suspense>}
+      {renderSupport && <Suspense fallback={null}><SupportDrawer /></Suspense>}
+      {renderTracking && <Suspense fallback={null}><TrackingVerifyModal /></Suspense>}
+    </>
+  );
+}
 
 export default function App() {
   return (
@@ -197,11 +229,9 @@ export default function App() {
         <Suspense fallback={null}>
           <AuthOtpModal />
           <CheckoutModal />
-          <AdminPanelModal />
-          <SupportDrawer />
           <PrintSettingsModal />
-          <TrackingVerifyModal />
         </Suspense>
+        <OnDemandDialogs />
         <DeskoPlusToast />
       </div>
 

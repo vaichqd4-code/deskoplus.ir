@@ -1053,9 +1053,9 @@ export const ResumeBuilderPage: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-                    <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+                    <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
                       {isEn ? 'AI Resume Polisher' : 'بازنویسی هوشمند رزومه با AI'}
-                    </h3>
+                    </h2>
                   </div>
                   <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10.5px] font-extrabold">
                     {isEn ? 'Coming Soon' : 'به‌زودی'}
@@ -1214,9 +1214,9 @@ export const ResumeBuilderPage: React.FC = () => {
 
               {/* Skills with Proficiency Sliders & Languages */}
               <div className="liquid-glass-card rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
                   {isEn ? 'Skills, Proficiency Gauges & Languages' : 'مهارت‌ها (با سطح تسلط) و زبان‌ها'}
-                </h3>
+                </h2>
 
                 <div className="flex gap-2">
                   <input
@@ -1676,9 +1676,9 @@ export const ResumeBuilderPage: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <QrCode className="w-4 h-4 text-[#0F1E3D] dark:text-sky-400" />
                     <div>
-                      <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
                         {isEn ? 'Portfolio QR Code (Optional)' : 'بارکد QR پورتفولیو (اختیاری)'}
-                      </h3>
+                      </h2>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
                         {isEn
                           ? 'Off by default. Turn on to place a scannable link.'
@@ -1725,10 +1725,10 @@ export const ResumeBuilderPage: React.FC = () => {
 
               {/* Clean PDF, Word (.docx), Print & Gallery Image Export Deck */}
               <div className="liquid-glass-card rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <h2 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                   <Download className="w-4 h-4 text-emerald-600" />
                   <span>{isEn ? 'Export & Save to Gallery' : 'خروجی استاندارد و ذخیره در گالری'}</span>
-                </h3>
+                </h2>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1976,6 +1976,7 @@ export const ResumeBuilderPage: React.FC = () => {
 
           {/* Live Responsive Paper Frame */}
           <div className="min-w-0 overflow-hidden rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-[#0D1322] p-3 sm:p-5">
+            <h2 className="sr-only">{isEn ? 'Resume preview' : 'پیش‌نمایش رزومه'}</h2>
             <ScaledPaperFrame
               paperSize={resume.paperSize}
               orientation={resume.orientation}

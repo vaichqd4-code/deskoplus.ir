@@ -15,6 +15,13 @@ import { DEFAULT_HERO_SLIDES } from '../data/defaultData';
 import { UtilityToolId } from '../types/sanadino';
 import { formatLocaleDigits } from '../utils/numberToPersianWords';
 
+// Keep saved/admin-configured image URLs compatible while serving smaller local defaults.
+const HERO_IMAGE_VARIANTS: Record<string, string> = {
+  '/images/hero/hero_legal_desk_v2_1796227325425.jpg': '/images/hero/hero_legal_desk_v2_1796227325425.webp',
+  '/images/hero/hero_sanadino_banner_1796204073474.jpg': '/images/hero/hero_sanadino_banner_1796204073474.webp',
+  '/images/hero/wooden_desk_texture_1796204071039.jpg': '/images/hero/wooden_desk_texture_1796204071039.webp',
+};
+
 type QuickActionItem =
   | { kind: 'template'; id: string; labelFa: string; labelEn: string }
   | { kind: 'tool'; toolId: UtilityToolId; labelFa: string; labelEn: string };
@@ -64,8 +71,15 @@ export const HeroSection: React.FC = () => {
 
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [visitedSlideIds, setVisitedSlideIds] = useState<string[]>([]);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
   const [finderGroup, setFinderGroup] = useState<'contracts' | 'calculators'>('contracts');
+
+  const visibleSlideId = slides[activeSlideIdx]?.id;
+  useEffect(() => {
+    if (!visibleSlideId) return;
+    setVisitedSlideIds((seen) => seen.includes(visibleSlideId) ? seen : [...seen, visibleSlideId]);
+  }, [visibleSlideId]);
 
   useEffect(() => {
     if (activeSlideIdx >= slides.length) {
@@ -150,9 +164,9 @@ export const HeroSection: React.FC = () => {
                 </>
               ) : (
                 <>
-                  تنظیم استاندارد قرارداد، فاکتور و{' '}
+                  تنظیم قرارداد آنلاین، فاکتور و{' '}
                   <span className="bg-gradient-to-l from-[#0F1E3D] via-blue-700 to-indigo-700 dark:from-sky-300 dark:via-blue-300 dark:to-indigo-300 bg-clip-text text-transparent">
-                    اسناد رسمی در چند دقیقه
+                    اسناد اداری با دسکو پلاس
                   </span>
                 </>
               )}
@@ -161,7 +175,7 @@ export const HeroSection: React.FC = () => {
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed mb-6 max-w-xl">
               {isEn
                 ? `Customize ${templates.length} legal, freelance, and corporate templates on a live desk, issue itemized invoices, or build ATS-ready bilingual resumes.`
-                : `${formatLocaleDigits(templates.length, lang)} قالب حقوقی، ملکی و فریلنسری را روی میز کار واقعی ویرایش کنید، فاکتور و رسید رسمی صادر نمایید یا رزومه استاندارد ATS بسازید.`}
+                : `${formatLocaleDigits(templates.length, lang)} قالب قرارداد ملکی، کاری و فریلنسری را ویرایش کنید، پیش‌نمایش سند را ببینید و برای چاپ یا دریافت فایل Word و PDF آماده کنید. فاکتور فروش، رسید و رزومه هم ابزار جداگانه دارند.`}
             </p>
 
             <div className="flex flex-wrap items-center gap-3 mb-6">
@@ -298,6 +312,8 @@ export const HeroSection: React.FC = () => {
                   const isActive = idx === activeSlideIdx;
                   const slideTitle = isEn ? slide.titleEn : slide.titleFa;
                   const slideCta = isEn ? slide.ctaEn : slide.ctaFa;
+                  const optimizedImage = HERO_IMAGE_VARIANTS[slide.image];
+                  const shouldLoadImage = isActive || visitedSlideIds.includes(slide.id);
 
                   return (
                     <a
@@ -310,12 +326,19 @@ export const HeroSection: React.FC = () => {
                         isActive ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none z-0'
                       }`}
                     >
-                      <img
-                        src={slide.image}
-                        alt={slideTitle}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
+                      {shouldLoadImage && (
+                        <img
+                          src={optimizedImage ?? slide.image}
+                          alt=""
+                          width={optimizedImage ? 1376 : undefined}
+                          height={optimizedImage ? 768 : undefined}
+                          loading="eager"
+                          fetchPriority={idx === 0 ? 'high' : 'auto'}
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      )}
                       <div className="absolute inset-0 bg-gradient-to-t from-[#090D16]/85 via-[#0F1E3D]/15 to-transparent" />
 
                       <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6 text-white flex items-end justify-between gap-3">

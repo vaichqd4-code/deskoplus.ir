@@ -62,9 +62,9 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
   if (!post) {
     return (
       <section className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
-        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+        <h1 className="text-sm font-bold text-slate-700 dark:text-slate-200">
           {isEn ? 'Article not found.' : 'مقاله مورد نظر یافت نشد.'}
-        </p>
+        </h1>
         <button
           type="button"
           onClick={() => navigateTo({ name: 'home' }, 'blog')}
@@ -156,7 +156,7 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
           {post.coverImage && !heroImgFailed ? (
             <img
               src={post.coverImage}
-              alt={post.title}
+              alt=""
               loading="eager"
               decoding="async"
               referrerPolicy="no-referrer"
@@ -442,10 +442,14 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {relatedPosts.map((rel) => (
-                <button
+                <a
                   key={rel.id}
-                  type="button"
-                  onClick={() => navigateTo({ name: 'blog', slug: rel.id })}
+                  href={`/?article=${encodeURIComponent(rel.id)}`}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    navigateTo({ name: 'blog', slug: rel.id });
+                  }}
                   className="text-start rounded-2xl liquid-glass-card border border-slate-200 dark:border-slate-800 overflow-hidden hover:border-[#0F1E3D]/60 transition-colors cursor-pointer flex flex-col justify-between"
                 >
                   <div>
@@ -453,7 +457,7 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
                       {rel.coverImage && !failedRelated[rel.id] ? (
                         <img
                           src={rel.coverImage}
-                          alt={rel.title}
+                          alt=""
                           loading="lazy"
                           decoding="async"
                           referrerPolicy="no-referrer"
@@ -483,7 +487,7 @@ export const BlogArticlePage: React.FC<BlogArticlePageProps> = ({ slug }) => {
                   <div className="px-3.5 pb-3 text-[11px] font-semibold text-slate-500">
                     {rel.readTime}
                   </div>
-                </button>
+                </a>
               ))}
             </div>
           </section>
