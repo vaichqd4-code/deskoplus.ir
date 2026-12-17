@@ -714,9 +714,9 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
                 </div>
 
                 <div>
-                  <h1 className="text-[18px] font-black leading-tight text-white" {...nameProps}>
+                  <p className="text-[18px] font-black leading-tight text-white" {...nameProps}>
                     {resume.fullName || (isResEn ? 'Your Name' : 'نام و نام خانوادگی')}
-                  </h1>
+                  </p>
                   <p className="text-[10.5px] font-semibold text-white/90 mt-1" {...jobProps}>
                     {resume.jobTitle}
                   </p>
@@ -828,9 +828,9 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
                   {renderAvatarOrQrReplace(isCompactPaper ? 64 : 78, true, true)}
                 </div>
                 <div className="min-w-0">
-                  <h1 className="text-[21px] font-black leading-tight text-white" {...nameProps}>
+                  <p className="text-[21px] font-black leading-tight text-white" {...nameProps}>
                     {resume.fullName || (isResEn ? 'Your Name' : 'نام و نام خانوادگی')}
-                  </h1>
+                  </p>
                   <p
                     className="text-[11.5px] font-bold mt-1"
                     {...editableProps('jobTitle', 11.5, { color: '#FDE68A' })}
@@ -924,12 +924,12 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
               </div>
 
               <div className="pb-3 border-b" style={{ borderColor: `${accent}66` }}>
-                <h1
+                <p
                   className="text-[18px] font-black leading-tight"
                   {...editableProps('fullName', isCompactPaper ? 18 : 22, { color: accent })}
                 >
                   {resume.fullName || (isResEn ? 'Your Name' : 'نام و نام خانوادگی')}
-                </h1>
+                </p>
                 <p className="text-[11px] font-semibold text-slate-200 mt-1" {...jobProps}>
                   {resume.jobTitle}
                 </p>
@@ -1025,7 +1025,7 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
           <div className="flex items-center gap-3.5 min-w-0">
             {renderAvatarOrQrReplace(isCompactPaper ? 64 : 76, false)}
             <div className="min-w-0">
-              <h1
+              <p
                 className="text-[22px] font-black leading-tight ps-3"
                 {...editableProps('fullName', isCompactPaper ? 18 : 22, {
                   color: isExecutive ? accent : '#0F172A',
@@ -1034,7 +1034,7 @@ export const ResumeSheetView: React.FC<ResumeSheetViewProps> = ({
                 })}
               >
                 {resume.fullName || (isResEn ? 'Your Name' : 'نام و نام خانوادگی')}
-              </h1>
+              </p>
               <p
                 className="text-[12px] font-bold mt-1"
                 {...editableProps('jobTitle', 12, { color: accent })}

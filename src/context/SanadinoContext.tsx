@@ -1,3 +1,6 @@
+import { HOME_FAQ } from '../data/homeFaq';
+import { applyClientHead } from '../seo/clientHead';
+import { isSeoTool, publicSeoHead } from '../seo/metadata';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   DEFAULT_BLOG_POSTS,
@@ -587,6 +590,10 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
         setAdminOpen(true);
         return;
       }
+      if (!window.location.hash && /\/resume-builder\/?$/.test(window.location.pathname)) {
+        setRoute({ name: 'resume_builder' });
+        return;
+      }
       const deep = parseSearchDeepLink(window.location.search);
       if (!window.location.hash && deep) {
         if (deep.type === 'article') {
@@ -819,195 +826,22 @@ export function SanadinoProvider({ children }: { children: React.ReactNode }) {
     };
   }, [lang]);
 
-  // Dynamic per-route bilingual SEO <title>, OpenGraph tags & JSON-LD schema
+  // Keep head tags in sync for existing query and fragment navigation.
   useEffect(() => {
-    const brandName = lang === 'en' ? 'DeskoPlus' : 'دسکو پلاس';
-    const metaDesc = document.querySelector('meta[name="description"]');
-    const ogTitle = document.querySelector('meta[property="og:title"]');
-    const ogDesc = document.querySelector('meta[property="og:description"]');
-
-    const setRouteJsonLd = (schemaObj: Record<string, unknown> | null) => {
-      const id = 'deskoplus-route-jsonld';
-      let el = document.getElementById(id) as HTMLScriptElement | null;
-      if (!schemaObj) {
-        if (el) el.remove();
-        return;
-      }
-      if (!el) {
-        el = document.createElement('script');
-        el.id = id;
-        el.type = 'application/ld+json';
-        document.head.appendChild(el);
-      }
-      el.textContent = JSON.stringify(schemaObj);
-    };
-
-    const applyHeadMeta = (title: string, desc: string, schema: Record<string, unknown> | null = null) => {
-      document.title = title;
-      metaDesc?.setAttribute('content', desc);
-      ogTitle?.setAttribute('content', title);
-      ogDesc?.setAttribute('content', desc);
-      setRouteJsonLd(schema);
-    };
-
-    const toolSeoMap: Record<UtilityToolId, { titleFa: string; descFa: string; titleEn: string; descEn: string }> = {
-      mahriyeh: {
-        titleFa: 'محاسبه‌گر آنلاین مهریه به نرخ روز ۱۴۰۵ (شاخص بانک مرکزی و سکه) | دسکو پلاس',
-        descFa: 'محاسبه دقیق ارزش به‌روز مهریه وجه رایج بر اساس شاخص بانک مرکزی (۱۳۶۰ تا ۱۴۰۵) و قیمت روز سکه تمام بهار آزادی.',
-        titleEn: 'Online Mahriyeh CPI & Gold Coin Calculator (1405) | DeskoPlus',
-        descEn: 'Compute index-linked cash Mahriyeh using official Central Bank CPI tables (1360–1405) plus gold coin rates.',
-      },
-      'car-transfer': {
-        titleFa: 'محاسبه‌گر هزینه انتقال خودرو، تعویض پلاک و مالیات ۱۴۰۵ | دسکو پلاس',
-        descFa: 'محاسبه آنلاین مالیات نقل و انتقال خودرو، هزینه تعویض پلاک و برگ سبز (۲ میلیون تومان)، خلافی و سهم فروشنده و خریدار در سال ۱۴۰۵.',
-        titleEn: '1405 Car Transfer Tax & Plate Replacement Calculator | DeskoPlus',
-        descEn: 'Estimate 1405 Iranian vehicle transfer taxes, plate/green card fees, notary POA, and Seller vs. Buyer shares.',
-      },
-      realestate: {
-        titleFa: 'محاسبه‌گر کمیسیون املاک، تبدیل رهن به اجاره و مالیات اجاره ۱۴۰۵ | دسکو پلاس',
-        descFa: 'محاسبه دقیق کمیسیون خرید، فروش و اجاره املاک با ۱۰٪ ارزش افزوده، تبدیل رهن به اجاره و تخمین مالیات درآمد اجاره.',
-        titleEn: 'Real Estate Commission, Rent Converter & Rental Tax | DeskoPlus',
-        descEn: 'Calculate standard property brokerage fees, VAT, deposit-to-rent conversions, and estimated rental tax.',
-      },
-      diyeh: {
-        titleFa: 'محاسبه‌گر آنلاین دیه ۱۴۰۵ (ماه‌های عادی ۲.۱ میلیارد و حرام ۲.۸ میلیارد) | دسکو پلاس',
-        descFa: 'محاسبه دقیق دیه کامل نفس، تغلیظ ماه حرام، کسور قانونی و درصد اَرش پزشکی قانونی مطابق نرخ رسمی قوه قضائیه ۱۴۰۵.',
-        titleEn: '1405 Official Diyeh & Arsh Calculator | DeskoPlus',
-        descEn: 'Compute 1405 Diyeh (2.1B Regular / 2.8B Haram), forensic percentages, and fractions in Toman and Rial.',
-      },
-      invoice: {
-        titleFa: 'فاکتورساز آنلاین رسمی با محاسبه ۱۰٪ ارزش افزوده و تخفیف | دسکو پلاس',
-        descFa: 'صدور آنلاین فاکتور فروش رسمی با ردیف کالا، تخفیف، ۱۰٪ مالیات ارزش افزوده و خروجی عمودی POS و A4.',
-        titleEn: 'Free Online Official Invoice Generator | DeskoPlus',
-        descEn: 'Generate itemized sales invoices with discounts, 10% VAT, vertical POS or A4 print layouts.',
-      },
-      receipt: {
-        titleFa: 'رسیدساز آنلاین فوری و رایگان با خروجی گالری و PDF | دسکو پلاس',
-        descFa: 'ساخت رسید پرداخت وجه، چک و کالا در فرمت عمودی فشرده POS و افقی با کد رهگیری.',
-        titleEn: 'Instant Online Payment Receipt Generator | DeskoPlus',
-        descEn: 'Create compact vertical or horizontal payment receipts and export PNG gallery or PDF immediately.',
-      },
-      words: {
-        titleFa: 'تبدیل آنلاین عدد به حروف تومان و ریال (مخصوص چک صیادی) | دسکو پلاس',
-        descFa: 'تبدیل دقیق مبالغ عددی به حروف فارسی و برعکس مخصوص چک صیادی و قراردادها.',
-        titleEn: 'Number to Persian & English Words Converter | DeskoPlus',
-        descEn: 'Accurate numeric-to-words converter in Toman and Rial for checks and official contracts.',
-      },
-      loan: {
-        titleFa: 'محاسبه‌گر آنلاین اقساط وام بانکی، سود کل و خسارت دیرکرد | دسکو پلاس',
-        descFa: 'محاسبه آنلاین مبلغ قسط ماهانه، سود تسهیلات بانکی و جریمه تاخیر پرداخت.',
-        titleEn: 'Loan Installment & Late Penalty Calculator | DeskoPlus',
-        descEn: 'Compute monthly loan installments, total interest, and daily late payment penalties.',
-      },
-    };
-
-    if (isAdminOpen) {
-      document.title = lang === 'en' ? `Admin Panel | ${brandName}` : `پنل مدیریت | ${brandName}`;
-      setRouteJsonLd(null);
+    const faq = lang === 'en' ? HOME_FAQ.map(({ questionEn, answerEn }) => ({
+      question: questionEn, answer: answerEn,
+    })) : HOME_FAQ;
+    const path = window.location.pathname.replace(/\/+$/, '') || '/';
+    const deep = parseSearchDeepLink(window.location.search);
+    const isKnownPath = path === '/' || path === '/index.html' || path.endsWith('/resume-builder');
+    if ((!isKnownPath && !isAdminOpen) || (deep?.type === 'tool' && !isSeoTool(deep.id) && !window.location.hash)) {
+      applyClientHead({ title: 'دسکو پلاس', description: '', noindex: true }, lang === 'en');
       return;
     }
-
-    if (route.name === 'blog' && activeBlogPost) {
-      const t = `${activeBlogPost.title} | ${brandName}`;
-      applyHeadMeta(t, activeBlogPost.excerpt, {
-        '@context': 'https://schema.org',
-        '@type': 'Article',
-        headline: activeBlogPost.title,
-        description: activeBlogPost.excerpt,
-        author: { '@type': 'Person', name: activeBlogPost.author || 'یونس حیاتی' },
-        publisher: {
-          '@type': 'Organization',
-          name: 'دسکو پلاس | DeskoPlus',
-          logo: { '@type': 'ImageObject', url: 'https://deskoplus.ir/logo-circle.png' },
-        },
-      });
-      return;
-    }
-
-    if (route.name === 'tool') {
-      const seo = toolSeoMap[route.toolId];
-      const t = lang === 'en' ? seo.titleEn : seo.titleFa;
-      const d = lang === 'en' ? seo.descEn : seo.descFa;
-      applyHeadMeta(t, d, {
-        '@context': 'https://schema.org',
-        '@type': 'WebApplication',
-        name: t,
-        description: d,
-        applicationCategory: 'BusinessApplication',
-        operatingSystem: 'All',
-        offers: { '@type': 'Offer', price: '0', priceCurrency: 'IRR' },
-      });
-      return;
-    }
-
-    if (route.name === 'plan') {
-      const t =
-        lang === 'en'
-          ? `${route.planId.toUpperCase()} Plan Details & FAQ | ${brandName}`
-          : `جزئیات و مقایسه پلن ${route.planId === 'pro' ? 'پرو' : 'اولترا'} | ${brandName}`;
-      applyHeadMeta(
-        t,
-        lang === 'en'
-          ? 'Compare Pro and Ultra 3-month DeskoPlus subscriptions for unlimited watermark-free exports and tiered seals.'
-          : 'مقایسه امکانات اشتراک سه‌ماهه پرو و اولترا دسکو پلاس، مهرهای آماده، خروجی Word لایه‌باز و لینک امضای از راه دور.'
-      );
-      return;
-    }
-
-    if (route.name === 'legal') {
-      const t =
-        lang === 'en' ? `Legal & FAQ | ${brandName}` : `قوانین، حریم خصوصی و سوالات متداول | ${brandName}`;
-      applyHeadMeta(
-        t,
-        lang === 'en'
-          ? 'Terms of service, privacy policy, refund terms, and 20 FAQs for DeskoPlus.'
-          : 'قوانین استفاده، حریم خصوصی، شرایط عودت وجه و ۲۰ پرسش و پاسخ متداول سامانه دسکو پلاس.'
-      );
-      return;
-    }
-
-    if (route.name === 'sign') {
-      document.title =
-        lang === 'en'
-          ? `Remote Contract Signing (${route.trackingCode}) | ${brandName}`
-          : `امضای آنلاین قرارداد (${route.trackingCode}) | ${brandName}`;
-      setRouteJsonLd(null);
-      return;
-    }
-
-    if (route.name === 'archive') {
-      document.title =
-        lang === 'en' ? `My Saved Archive | ${brandName}` : `بایگانی اسناد من | ${brandName}`;
-      setRouteJsonLd(null);
-      return;
-    }
-
-    if (route.name === 'resume_builder') {
-      applyHeadMeta(
-        lang === 'en'
-          ? `Pro 5-Step ATS Resume Builder & QR Portfolio | ${brandName}`
-          : `رزومه‌ساز ۵ مرحله‌ای پیشرفته و استاندارد ATS دسکو پلاس | ${brandName}`,
-        lang === 'en'
-          ? 'Build colorful ATS-ready bilingual resumes with 10 designer templates, live ATS scoring, manual canvas editor, and clean PDF/JPG export.'
-          : 'ساخت رزومه استاندارد با ۱۰ قالب گرافیکی چندرنگ، امتیازسنج هوشمند ATS، ویرایش دستی روی برگه و خروجی PDF و گالری بدون واترمارک.',
-        {
-          '@context': 'https://schema.org',
-          '@type': 'WebApplication',
-          name: lang === 'en' ? 'DeskoPlus Pro Resume Builder' : 'رزومه‌ساز پیشرفته دسکو پلاس',
-          applicationCategory: 'BusinessApplication',
-          operatingSystem: 'All',
-        }
-      );
-      return;
-    }
-
-    applyHeadMeta(
-      lang === 'en'
-        ? `${brandName} | Smart Contracts, Invoices & Office Document Studio`
-        : `${brandName} | DeskoPlus — سامانه هوشمند تنظیم قرارداد، فاکتور و اسناد رسمی`,
-      lang === 'en'
-        ? 'Draft legal contracts, invoices, and official letterheads on mobile or desktop with instant Word (.docx), PDF, PNG, and direct print export.'
-        : 'دسکو پلاس (DeskoPlus): تنظیم آنلاین و استاندارد قراردادهای حقوقی، ملکی، فریلنسری و اداری با خروجی واقعی Word (.docx)، PDF و چاپ مستقیم.'
+    const isPublishedArticle = route.name !== 'blog' || DEFAULT_BLOG_POSTS.some(({ id }) => id === route.slug);
+    applyClientHead(
+      publicSeoHead(route, lang, isPublishedArticle ? activeBlogPost ?? undefined : undefined, faq, isAdminOpen),
+      lang === 'en',
     );
   }, [route, activeBlogPost, isAdminOpen, lang]);
 

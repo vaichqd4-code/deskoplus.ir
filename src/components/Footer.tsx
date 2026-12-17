@@ -70,9 +70,9 @@ export const Footer: React.FC = () => {
           {/* Quick & Legal Links (Stacked cleanly on mobile, 2 columns on sm+) */}
           <div className="md:col-span-4 grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-3 text-xs sm:text-sm pt-2 md:pt-0 border-t border-slate-200/70 dark:border-slate-800/70 md:border-t-0">
             <div className="space-y-2.5">
-              <h4 className="font-bold text-[#0F1E3D] dark:text-white">
+              <p className="font-bold text-[#0F1E3D] dark:text-white">
                 {isEn ? 'Quick Links' : 'دسترسی سریع'}
-              </h4>
+              </p>
               <ul className="space-y-2 text-slate-600 dark:text-slate-300">
                 <li>
                   <a
@@ -132,9 +132,9 @@ export const Footer: React.FC = () => {
             </div>
 
             <div className="space-y-2.5">
-              <h4 className="font-bold text-[#0F1E3D] dark:text-white">
+              <p className="font-bold text-[#0F1E3D] dark:text-white">
                 {isEn ? 'Legal & Trust' : 'قوانین و اعتماد'}
-              </h4>
+              </p>
               <ul className="space-y-2 text-slate-600 dark:text-slate-300">
                 <li>
                   <button
@@ -196,9 +196,9 @@ export const Footer: React.FC = () => {
 
           {/* Dedicated Trust-Seal Slots */}
           <div className="md:col-span-3 space-y-2.5">
-            <h4 className="text-xs sm:text-sm font-bold text-[#0F1E3D] dark:text-white">
+            <p className="text-xs sm:text-sm font-bold text-[#0F1E3D] dark:text-white">
               {isEn ? 'Trust Badges & Licenses' : 'نمادهای اعتماد و مجوزها'}
-            </h4>
+            </p>
             <div className="grid grid-cols-2 gap-3">
               <div className="h-24 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-[#131B2E] flex flex-col items-center justify-center p-2 text-center">
                 <ShieldCheck className="w-6 h-6 text-[#0F1E3D] dark:text-blue-300 mb-1" />

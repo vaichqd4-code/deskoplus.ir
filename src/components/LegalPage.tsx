@@ -494,11 +494,11 @@ export const LegalPage: React.FC<LegalPageProps> = ({ legalType }) => {
         </div>
 
         <div className="rounded-2xl bg-slate-50 dark:bg-[#0D1322] border border-slate-200 dark:border-slate-700 p-4 text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-          <p className="font-extrabold text-[#0F1E3D] dark:text-blue-200 mb-1">
+          <h2 className="font-extrabold text-[#0F1E3D] dark:text-blue-200 mb-1">
             {isEn
               ? 'Regulatory Clarity Notice (Private Document Preparation Software)'
               : 'اطلاعیه شفافیت خدمات و حدود قانونی (الزامات اینماد)'}
-          </p>
+          </h2>
           <p>
             {isEn
               ? 'DeskoPlus (deskoplus.ir) provides private drafting, formatting, and calculation software. DeskoPlus is not a Notary Public Office, Judiciary portal, or legal representation firm, and none of its templates replace mandatory statutory notarization.'
